@@ -126,6 +126,35 @@ body.scr-mixer .row .l{position:relative;z-index:2}
 .item{height:56px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:16px;font-weight:600;width:100%}
 .item:active{background:rgba(27,27,27,.08)}
 .item.off{opacity:.45;cursor:default}.item.off:active{background:transparent}
+
+/* ---- pantalla de inicio (primera version, solo visual) ---- */
+#home{position:fixed;inset:0;z-index:5;background:var(--bg);display:none;font-size:17px;font-weight:600}
+#home.on{display:block}
+#home .hh{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + var(--rh) + 12px);z-index:2;background:var(--bg)}
+#home .ht{position:absolute;left:var(--pl);top:calc(var(--pt) + 14px);font-size:26px;font-weight:800;white-space:nowrap;line-height:1.2}
+#home .ht span{font-size:13px;font-weight:500;color:#B8B3AA;margin-left:10px}
+#home .hb{position:absolute;top:calc(var(--pt) + 7px);width:var(--cw);height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
+#home .hb svg{overflow:visible}
+#hstar{left:calc(var(--pl) + 16*(var(--cw) + 4px))}
+#hplus{left:calc(var(--pl) + 17*(var(--cw) + 4px))}
+#hstar.on path{fill:#E8532B;stroke:#E8532B}
+#hl{position:absolute;left:0;right:0;bottom:0;top:calc(var(--pt) + var(--rh) + 12px);overflow-y:auto;overflow-x:hidden;touch-action:pan-y;padding:6px 0 14px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+#hl::-webkit-scrollbar{display:none}
+.hr{position:relative;height:var(--rh);margin-bottom:6px;white-space:nowrap}
+.hr>*{position:absolute;top:0;height:100%;display:flex;align-items:center}
+.hr .hn{left:var(--pl);width:var(--cw);justify-content:flex-end;font-variant-numeric:tabular-nums;color:#B8B3AA}
+.hr .hm{left:calc(var(--pl) + var(--cw) + 4px + 0px)}
+.hr .hp{left:calc(var(--pl) + 9*(var(--cw) + 4px))}
+.hr .hp i{font-style:normal;font-size:15px;font-weight:500;color:#8A857D;margin-left:5px}
+.hr .hd{right:calc(var(--pr) + 0px);font-size:15px;font-weight:500;color:#8A857D}
+#hl.play .hr:not(.on),#hl.menu .hr:not(.sel){opacity:.3}
+.hr.on .hn{color:#E8532B;animation:hpulse var(--bd,.5s) linear infinite}
+@keyframes hpulse{0%{opacity:1}100%{opacity:.1925}}
+#hmenu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:340px;max-width:92vw;background:#fff;border-radius:8px;padding:18px;display:none;flex-direction:column;gap:4px;z-index:4}
+#hmenu.on{display:flex}
+#hmenu .item span{pointer-events:none}
+#hscrim{position:absolute;inset:0;z-index:3;display:none}
+#hscrim.on{display:block}
 #ov{position:fixed;inset:0;background:rgba(27,27,27,.4);display:flex;align-items:center;justify-content:center;z-index:10}
 .card{width:340px;max-width:92vw;background:#fff;border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:96dvh;overflow:auto}
 .card h3{margin:0;font-size:15px;font-weight:600;text-align:center}
@@ -173,7 +202,15 @@ body.scr-mixer .row .l{position:relative;z-index:2}
   <div id="vp"><div id="rows"></div><div id="edp"></div></div>
   <div id="mscr"></div>
 </div>
-<div id="rot"><b>Girá el celular</b><span>Esta máquina está pensada para usarse en horizontal.<br>Tocá para usarla igual.</span></div>
+<div id="home">
+  <div id="hl"></div>
+  <div class="hh"><div class="ht">Drum Machine<span id="hver"></span></div>
+    <button id="hstar" class="hb" aria-label="Favoritos"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/></svg></button>
+    <button id="hplus" class="hb" aria-label="Nuevo beat"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E8532B" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button></div>
+  <div id="hscrim"></div>
+  <div id="hmenu"></div>
+</div>
+<div id="rot"><b>Girá el celular</b><span>Esta máquina está pensada para usarse en horizontal.</span></div>
 
 <script>
 (function(){
@@ -925,6 +962,7 @@ function buildMaster(){
 function openMenu(){
   openWindow(function(c){
     function item(txt,off){ var b=document.createElement('button'); b.className='item'+(off?' off':''); b.innerHTML='<span>'+txt+'</span>'+ICON_CHEV; if(off) b.disabled=true; c.appendChild(b); return b; }
+    item('Inicio').addEventListener('click',function(){ closeWindow(); if(state.playing) stop(); showHome(); });
     item('General').addEventListener('click',openGeneral);
     item('Patr\u00f3n').addEventListener('click',openPatron);
     item('Exportar Audio',true);
@@ -1235,7 +1273,6 @@ function bpEnd(e){ if(!bp||e.pointerId!==bp.pid) return; clearTimeout(bp.timer);
   });
 });
 document.addEventListener('pointerup',bpEnd); document.addEventListener('pointercancel',bpEnd);
-document.getElementById('rot').addEventListener('pointerdown',function(){ this.classList.add('hide'); });
 
 document.getElementById('nStep').innerHTML=ICON_STEP; document.getElementById('nMix').innerHTML=ICON_MIXNAV; document.getElementById('nMaster').innerHTML=ICON_FXW; document.getElementById('fxp').innerHTML=ICON_KNOB; document.getElementById('menu').innerHTML=ICON_MENU; document.getElementById('undo').innerHTML=ICON_UNDO;
 function alignTop(){
@@ -1252,9 +1289,67 @@ function layout(){
   document.getElementById('app').style.setProperty('--cw',((vp.clientWidth-68)/18)+'px');
   RH=(vp.clientHeight-30)/6; document.getElementById('app').style.setProperty('--rh',RH+'px');
   var m=scMax(); if(scY>m) scY=m; scPaint(); alignTop(); if(state.screen==='edit') buildEdit();
+  homeLayout();
 }
+
+/* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
+var HOME_VER='v.20261224_10';
+var HOME_ROWS=[['001','Boom Bap',90,'Hoy'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
+var homeEl=document.getElementById('home'), hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
+var homePlay=-1, homeSel=-1, hg=null, hmReady=false;   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
+document.getElementById('hver').textContent=HOME_VER;
+HOME_ROWS.forEach(function(r,i){
+  var d=document.createElement('div'); d.className='hr'; d.dataset.i=i;
+  d.innerHTML='<div class="hn">'+r[0]+'</div><div class="hm">'+r[1]+'</div><div class="hp">'+r[2]+'<i>BPM</i></div><div class="hd">'+r[3]+'</div>';
+  hl.appendChild(d);
+});
+[['Favorito'],['Duplicar'],['Renombrar'],['Borrar','#D43A2F']].forEach(function(it){
+  var b=document.createElement('button'); b.className='item'; b.innerHTML='<span'+(it[1]?' style="color:'+it[1]+'"':'')+'>'+it[0]+'</span>'+ICON_CHEV; hmenu.appendChild(b);
+  b.addEventListener('click',function(){ if(!hmReady) return; homeMenuClose(); });          /* primera version: las acciones no hacen nada */
+});
+function homeLayout(){
+  var app=document.getElementById('app'), cs=getComputedStyle(app);
+  homeEl.style.setProperty('--cw',app.style.getPropertyValue('--cw')||'41.33px');
+  homeEl.style.setProperty('--rh',app.style.getPropertyValue('--rh')||'47px');
+  homeEl.style.setProperty('--pl',cs.paddingLeft); homeEl.style.setProperty('--pr',cs.paddingRight); homeEl.style.setProperty('--pt',cs.paddingTop);
+}
+function homePlaySet(i){
+  homePlay=i;
+  [].forEach.call(hl.children,function(r,k){ r.classList.toggle('on',k===i); });
+  hl.classList.toggle('play',i>=0);
+  if(i>=0){ var n=hl.children[i].querySelector('.hn'); n.style.setProperty('--bd',(60/HOME_ROWS[i][2])+'s'); n.style.animation='none'; void n.offsetWidth; n.style.animation=''; }
+}
+function homeMenuOpen(i){
+  homeSel=i; hl.classList.add('menu');
+  [].forEach.call(hl.children,function(r,k){ r.classList.toggle('sel',k===i); });
+  hmReady=false; hmenu.classList.add('on'); hscrim.classList.add('on');
+}
+function homeMenuClose(){ homeSel=-1; hl.classList.remove('menu'); hmenu.classList.remove('on'); hscrim.classList.remove('on'); }
+hscrim.addEventListener('pointerdown',function(e){ e.preventDefault(); homeMenuClose(); });
+hl.addEventListener('pointerdown',function(e){
+  var r=e.target.closest('.hr'); if(!r||hg) return;
+  hg={pid:e.pointerId,i:+r.dataset.i,x:e.clientX,y:e.clientY,moved:false,long:false,timer:null};
+  hg.timer=setTimeout(function(){ if(!hg||hg.moved) return; hg.long=true; homeMenuOpen(hg.i); },HOLD_MS);
+});
+hl.addEventListener('pointermove',function(e){
+  if(!hg||e.pointerId!==hg.pid) return;
+  if(!hg.moved&&Math.hypot(e.clientX-hg.x,e.clientY-hg.y)>10){ hg.moved=true; clearTimeout(hg.timer); }
+});
+function homeEnd(e){
+  if(!hg||e.pointerId!==hg.pid) return;
+  clearTimeout(hg.timer);
+  if(hg.long) setTimeout(function(){ hmReady=true; },400);
+  if(e.type==='pointerup'&&!hg.moved&&!hg.long) homePlaySet(homePlay===hg.i?-1:hg.i);   /* toque al soltar = simula reproducir / parar */
+  hg=null;
+}
+hl.addEventListener('pointerup',homeEnd); hl.addEventListener('pointercancel',homeEnd);
+hl.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+document.getElementById('hstar').addEventListener('click',function(){ this.classList.toggle('on'); });
+function showHome(){ homePlaySet(-1); homeMenuClose(); hl.scrollTop=0; homeLayout(); homeEl.classList.add('on'); }
+function hideHome(){ homePlaySet(-1); homeMenuClose(); homeEl.classList.remove('on'); layout(); }
+document.getElementById('hplus').addEventListener('click',hideHome);
 window.addEventListener('resize',layout); window.addEventListener('orientationchange',function(){ setTimeout(layout,150); });
-buildMaster(); paintFx(); paintNav(); paintAll(); paintTempo(); paintVel(); paintPlay(); paintUndo(); paintBars(); layout(); setTimeout(layout,120);
+showHome(); buildMaster(); paintFx(); paintNav(); paintAll(); paintTempo(); paintVel(); paintPlay(); paintUndo(); paintBars(); layout(); setTimeout(layout,120);
 })();
 </script>
 </body>
