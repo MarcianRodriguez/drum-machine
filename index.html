@@ -45,9 +45,9 @@ body.fxoff #nMaster{color:#D43A2F}
 .bb.dimb b{opacity:.2}
 .bb.fut{pointer-events:none}.bb.fut b{opacity:.25}
 .bb b.pu{animation:bpulse var(--bd,.5s) linear forwards}
-@keyframes bpulse{0%,4%{opacity:1}54%,100%{opacity:.35}}
+@keyframes bpulse{0%{opacity:1}100%{opacity:.1}}
 #play rect.pu{animation:splse var(--bd,.5s) linear forwards}
-@keyframes splse{0%,4%{fill:#E8532B}54%,100%{fill:#EE9B83}}
+@keyframes splse{0%{fill-opacity:1}100%{fill-opacity:.1925}}
 body.scr-edit #sw,body.scr-edit #vel,body.scr-edit #undo,body.scr-edit #b1,body.scr-edit #b2,body.scr-edit #b3,body.scr-edit #b4,body.scr-master #b3,body.scr-master #b4,body.scr-mixer #b3,body.scr-mixer #b4,body.scr-master #sw,body.scr-mixer #sw,body.scr-master #vel,body.scr-master #undo,body.scr-master #b1,body.scr-master #b2,body.scr-mixer #vel,body.scr-mixer #undo,body.scr-mixer #b1,body.scr-mixer #b2{display:none}
 body.scr-master #rows,body.scr-master #head,body.scr-mixer #head,body.scr-edit #head{visibility:hidden}
 #app{--edbg:#1B1B1B}
@@ -945,7 +945,7 @@ function openGeneral(){
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
     showH(); c.appendChild(h);
     var pp=document.createElement('button'); pp.className='item';
-    function showP(){ pp.innerHTML='<span>Pintar</span><span>'+(state.paintAll?'Todo':'Solo vac\u00edos')+'</span>'; }
+    function showP(){ pp.innerHTML='<span>Pintar</span><span>'+(state.paintAll?'Todo':'Vac\u00edos')+'</span>'; }
     pp.addEventListener('click',function(){ state.paintAll=!state.paintAll; showP(); });
     showP(); c.appendChild(pp);
   });
@@ -977,9 +977,9 @@ function stepAtX(x){
   return best;
 }
 /* banda elastica: el modo lo fija el step donde se empezo (vacio = pinta, lleno = borra), hacia cualquier lado;
-   actua recien al pasar a otro step, y volver al de inicio deshace */
+   el step de inicio se aplica apenas se decide el eje horizontal; volver hacia el inicio achica la banda */
 function applyRange(x){
-  var cur=stepAtX(x), si=g.si, lo=1, hi=0;
+  var cur=stepAtX(x), si=g.si, lo=si, hi=si;
   if(cur!==si){ lo=Math.min(cur,si); hi=Math.max(cur,si); }
   for(var q=0;q<N;q++){
     var want=g.orig[q];
