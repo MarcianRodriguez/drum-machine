@@ -149,7 +149,9 @@ body.scr-mixer .row .l{position:relative;z-index:2}
 .hr .hd{right:calc(var(--pr) + 0px);font-size:15px;font-weight:500;color:#8A857D}
 #hl.play .hr:not(.on),#hl.menu .hr:not(.sel){opacity:.3}
 .hr.on .hn{color:#E8532B;animation:hpulse var(--bd,.5s) linear infinite}
+.hr.on .hm,.hr.on .hp,.hr.on .hd{animation:hpulse2 var(--bd,.5s) linear infinite}
 @keyframes hpulse{0%{opacity:1}100%{opacity:.1925}}
+@keyframes hpulse2{0%{opacity:1}100%{opacity:.1}}
 #hmenu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:340px;max-width:92vw;background:#fff;border-radius:8px;padding:18px;display:none;flex-direction:column;gap:4px;z-index:4}
 #hmenu.on{display:flex}
 #hmenu .item span{pointer-events:none}
@@ -1232,7 +1234,7 @@ rowsEl.addEventListener('pointerdown',function(e){
 });
 /* zona de scroll: desde la columna 2 hasta el borde derecho de la pantalla, en el alto de las 6 filas (Step y Mixer). La zona izquierda (nombres y parlantes) nunca scrollea */
 document.addEventListener('pointerdown',function(e){
-  if((state.screen!=='step'&&state.screen!=='mixer')||ls||g||ov) return;
+  if((state.screen!=='step'&&state.screen!=='mixer')||ls||g||ov||homeEl.classList.contains('on')) return;   /* con la pantalla de inicio no se mueve el scroll de la app */
   if(e.target.closest('.step,.l,button,input,.vz')) return;
   var r=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, x0=r.left+2*(cw+4);
   if(e.clientX<x0||e.clientY<r.top||e.clientY>r.bottom) return;
@@ -1293,7 +1295,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261224_10';
+var HOME_VER='v.20261224_11';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var homeEl=document.getElementById('home'), hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false;   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
@@ -1315,9 +1317,9 @@ function homeLayout(){
 }
 function homePlaySet(i){
   homePlay=i;
-  [].forEach.call(hl.children,function(r,k){ r.classList.toggle('on',k===i); });
+  [].forEach.call(hl.children,function(r){ r.classList.remove('on'); });
   hl.classList.toggle('play',i>=0);
-  if(i>=0){ var n=hl.children[i].querySelector('.hn'); n.style.setProperty('--bd',(60/HOME_ROWS[i][2])+'s'); n.style.animation='none'; void n.offsetWidth; n.style.animation=''; }
+  if(i>=0){ var rw=hl.children[i]; rw.style.setProperty('--bd',(60/HOME_ROWS[i][2])+'s'); void rw.offsetWidth; rw.classList.add('on'); }   /* toda la fila pulsa: texto a 0,1 y numero naranja a 0,1925, una negra del beat */
 }
 function homeMenuOpen(i){
   homeSel=i; hl.classList.add('menu');
@@ -1327,7 +1329,8 @@ function homeMenuOpen(i){
 function homeMenuClose(){ homeSel=-1; hl.classList.remove('menu'); hmenu.classList.remove('on'); hscrim.classList.remove('on'); }
 hscrim.addEventListener('pointerdown',function(e){ e.preventDefault(); homeMenuClose(); });
 hl.addEventListener('pointerdown',function(e){
-  var r=e.target.closest('.hr'); if(!r||hg) return;
+  var r=e.target.closest('.hr'); if(!r) return;
+  if(hg) clearTimeout(hg.timer);   /* un gesto que quedo colgado (sin soltar ni cancelar) no bloquea el siguiente */
   hg={pid:e.pointerId,i:+r.dataset.i,x:e.clientX,y:e.clientY,moved:false,long:false,timer:null};
   hg.timer=setTimeout(function(){ if(!hg||hg.moved) return; hg.long=true; homeMenuOpen(hg.i); },HOLD_MS);
 });
@@ -1345,7 +1348,7 @@ function homeEnd(e){
 hl.addEventListener('pointerup',homeEnd); hl.addEventListener('pointercancel',homeEnd);
 hl.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 document.getElementById('hstar').addEventListener('click',function(){ this.classList.toggle('on'); });
-function showHome(){ homePlaySet(-1); homeMenuClose(); hl.scrollTop=0; homeLayout(); homeEl.classList.add('on'); }
+function showHome(){ homePlaySet(-1); homeMenuClose(); homeLayout(); homeEl.classList.add('on'); hl.scrollTop=0; }   /* la lista siempre vuelve arriba */
 function hideHome(){ homePlaySet(-1); homeMenuClose(); homeEl.classList.remove('on'); layout(); }
 document.getElementById('hplus').addEventListener('click',hideHome);
 window.addEventListener('resize',layout); window.addEventListener('orientationchange',function(){ setTimeout(layout,150); });
