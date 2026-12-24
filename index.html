@@ -825,10 +825,10 @@ function stepper(card,o){
     var lastV=0;
     mid.addEventListener('pointerup',function(){ if(swiped){ lastV=0; return; } var nw=Date.now(); if(lastV&&nw-lastV<DBL_MS){ lastV=0; if(o.get()!==o.reset){ o.set(o.reset); show(); } } else lastV=nw; });
   }
-  /* deslizar en horizontal sobre la ventana (fuera de las flechas): sube o baja de a 'swipe' cada 24 px; si venia de un toque de tap tempo, lo cancela */
-  var sw={own:null,act:false,x0:0,y0:0,base:0}, SW_STEP=o.swipe||o.step, SW_PX=24;
+  /* deslizar en horizontal sobre la ventana (fuera de las flechas): sube o baja de a 'swipe' cada 40 px; si venia de un toque de tap tempo, lo cancela */
+  var sw={own:null,act:false,x0:0,y0:0,base:0}, SW_STEP=o.swipe||o.step, SW_PX=40;
   card.addEventListener('pointerdown',function(e){
-    if(e.target.closest('button')||sw.own!==null) return;
+    if(sw.own!==null) return;
     sw.own=e.pointerId; sw.act=false; sw.x0=e.clientX; sw.y0=e.clientY; swiped=false; tapUndo=null;
   },true);
   card.addEventListener('pointermove',function(e){
@@ -839,7 +839,7 @@ function stepper(card,o){
       if(Math.abs(dy)>Math.abs(dx)){ sw.own=null; return; }
       sw.act=true; swiped=true; sw.x0=e.clientX; sw.base=o.get();
       try{ card.setPointerCapture(e.pointerId); }catch(_){}
-      card.classList.remove('tap');
+      card.classList.remove('tap'); stopRepeat();   /* si venia de una flecha apoyada, se cancela la repeticion: pasa a ser deslizamiento */
       if(tapUndo){ taps=[]; if(o.get()!==tapUndo.bpm){ o.set(tapUndo.bpm); show(); } sw.base=tapUndo.bpm; tapUndo=null; }
       return;
     }
