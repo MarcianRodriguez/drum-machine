@@ -146,7 +146,13 @@ body.home #app{display:none}
 .hr{display:grid;grid-template-columns:var(--pl) var(--hcw) 4px calc(8*(var(--hcw) + 4px)) 1fr auto var(--pr);align-items:baseline;align-content:center;height:var(--hrh);margin-bottom:6px;white-space:nowrap}
 .hr .hn{grid-column:2;text-align:right;font-variant-numeric:tabular-nums;color:#B8B3AA}
 .hr .hm{grid-column:4;overflow:hidden;text-overflow:ellipsis}
-.hr .hp{grid-column:5}
+.hr .hp{grid-column:5;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hr .hp .bn{display:inline-block;width:calc(3*(var(--hcw) + 4px) - 33.5px)}
+.hr .hp .bnum{display:inline-block;width:3ch;text-align:right}
+.hr .hp .g1,.hr .hp .g2,.hr .hp .gs{display:inline-block;font-size:15px;font-weight:500;color:#8A857D}
+.hr .hp .g1{width:30px;text-align:right}
+.hr .hp .gs{width:7px;text-align:center}
+.hr .hp .g2{width:30px;text-align:left}
 .hr .hp i{font-style:normal;font-size:15px;font-weight:500;color:#8A857D;margin-left:5px}
 .hr .hd{grid-column:6;text-align:right;font-size:15px;font-weight:500;color:#8A857D}
 #hl.play .hr:not(.on),#hl.menu .hr:not(.sel){opacity:.3}
@@ -1297,14 +1303,14 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261224_12';
-var HOME_ROWS=[['001','Boom Bap',90,'Hoy'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
+var HOME_VER='v.20261224_13';
+var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
 document.getElementById('hver').textContent=HOME_VER;
 HOME_ROWS.forEach(function(r,i){
   var d=document.createElement('div'); d.className='hr'; d.dataset.i=i;
-  d.innerHTML='<div class="hn">'+r[0]+'</div><div class="hm">'+r[1]+'</div><div class="hp">'+r[2]+'<i>BPM</i></div><div class="hd">'+r[3]+'</div>';
+  d.innerHTML='<div class="hn">'+r[0]+'</div><div class="hm">'+r[1]+'</div><div class="hp"><span class="bn"><span class="bnum">'+r[2]+'</span><i>BPM</i></span><span class="g1">'+(r[4]||'4/4').split('/')[0]+'</span><span class="gs">/</span><span class="g2">'+(r[4]||'4/4').split('/')[1]+'</span></div><div class="hd">'+r[3]+'</div>';
   hl.appendChild(d);
 });
 [['Favorito'],['Duplicar'],['Renombrar'],['Borrar','#D43A2F']].forEach(function(it){
