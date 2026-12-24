@@ -843,7 +843,11 @@ function stepper(card,o){
       if(tapUndo){ taps=[]; if(o.get()!==tapUndo.bpm){ o.set(tapUndo.bpm); show(); } sw.base=tapUndo.bpm; tapUndo=null; }
       return;
     }
-    var n=Math.min(o.max,Math.max(o.min,sw.base+Math.round((e.clientX-sw.x0)/SW_PX)*SW_STEP));
+    var k=Math.round((e.clientX-sw.x0)/SW_PX), t=sw.base;
+    /* el primer paso va al proximo multiplo del paso en la direccion del deslizamiento; luego de a un paso */
+    if(k>0) t=(Math.floor(sw.base/SW_STEP)+1)*SW_STEP+(k-1)*SW_STEP;
+    else if(k<0) t=(Math.ceil(sw.base/SW_STEP)-1)*SW_STEP+(k+1)*SW_STEP;
+    var n=Math.min(o.max,Math.max(o.min,t));
     if(n!==o.get()){ o.set(n); show(); }
   });
   function swEnd(e){ if(e.pointerId===sw.own){ sw.own=null; sw.act=false; } }
