@@ -183,7 +183,7 @@ var NT=8;
 var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble toque = 300 ms; volumen inicial */
 var N=16, NS=32;
 var state={
-  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, paintAll:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'drywet', fxOn:true,
   pat:[]
 };
@@ -944,6 +944,10 @@ function openGeneral(){
     function showH(){ h.innerHTML='<span>Hi-Hat</span><span>'+(state.hhCut?'Cortar':'Libre')+'</span>'; }
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
     showH(); c.appendChild(h);
+    var pp=document.createElement('button'); pp.className='item';
+    function showP(){ pp.innerHTML='<span>Pintar</span><span>'+(state.paintAll?'Todo':'Solo vac\u00edos')+'</span>'; }
+    pp.addEventListener('click',function(){ state.paintAll=!state.paintAll; showP(); });
+    showP(); c.appendChild(pp);
   });
 }
 var clip=null;
@@ -972,17 +976,23 @@ function stepAtX(x){
   for(var q=0;q<N;q++){ var r=stepEls[g.t][q].getBoundingClientRect(); var c=(r.left+r.right)/2, d=Math.abs(x-c); if(d<bd){ bd=d; best=q; } }
   return best;
 }
-/* banda elastica: a la derecha del inicio pinta, a la izquierda borra; volver deshace */
+/* banda elastica: el modo lo fija el step donde se empezo (vacio = pinta, lleno = borra), hacia cualquier lado;
+   actua recien al pasar a otro step, y volver al de inicio deshace */
 function applyRange(x){
-  var cur=stepAtX(x), si=g.si, lo,hi,mode;
-  if(cur>si){ lo=si; hi=cur; mode='paint'; }
-  else if(cur<si){ lo=cur; hi=si; mode='erase'; }
-  else { lo=hi=si; mode=g.dir; }
+  var cur=stepAtX(x), si=g.si, lo=1, hi=0;
+  if(cur!==si){ lo=Math.min(cur,si); hi=Math.max(cur,si); }
   for(var q=0;q<N;q++){
     var want=g.orig[q];
-    if(q>=lo&&q<=hi){ if(mode==='paint'){ if(want===0) want=state.vel; } else want=0; }
+    if(q>=lo&&q<=hi){
+      if(g.dir==='paint'){ if(want===0||state.paintAll) want=state.vel; } else want=0;
+    }
     if(state.pat[g.t][gi(q)]!==want){ ensureSnap(); state.pat[g.t][gi(q)]=want; paintStep(g.t,q); }
   }
+}
+function hzStart(){
+  g.hz=true; g.si=g.i; g.orig=[];
+  for(var q=0;q<N;q++) g.orig.push(state.pat[g.t][gi(q)]);
+  g.dir=g.orig[g.i]>0?'erase':'paint';
 }
 function endGesture(e){
   if(!g||e.pointerId!==g.pid) return;
@@ -1023,8 +1033,9 @@ document.addEventListener('pointermove',function(e){
     var dx0=e.clientX-g.x, dy0=e.clientY-g.y;
     if(!g.moved&&Math.hypot(dx0,dy0)>10){
       g.moved=true; clearTimeout(g.timer);
-      if(Math.abs(dx0)<=1.5*Math.abs(dy0)) startVScroll(e.pointerId,e.clientY);
+      if(Math.abs(dx0)<Math.abs(dy0)) startVScroll(e.pointerId,e.clientY); else hzStart();   /* los primeros pixeles fijan el eje: vertical = scroll, horizontal = pintar/borrar en esta fila */
     }
+    if(g.hz){ applyRange(e.clientX); g.lx=e.clientX; g.ly=e.clientY; return; }
     if(g.drag){
       var nw=performance.now(); g.hist.push({t:nw,x:e.clientX});
       while(g.hist.length>2&&nw-g.hist[0].t>100) g.hist.shift();
@@ -1036,8 +1047,7 @@ document.addEventListener('pointermove',function(e){
     var dx=e.clientX-g.ax, dy=e.clientY-g.ay;
     if(Math.max(Math.abs(dx),Math.abs(dy))<8) return;
     if(Math.abs(dx)>=Math.abs(dy)){
-      g.mode=dx>0?'paint':'erase'; hideStepVel(); g.si=g.i; g.dir=g.mode; g.orig=[];
-      for(var q=0;q<N;q++) g.orig.push(state.pat[g.t][gi(q)]);
+      hzStart(); g.mode=g.dir; hideStepVel();
       applyRange(e.clientX); g.lx=e.clientX; g.ly=e.clientY;
     }
     else if(g.base>0){ g.mode='vel'; }
