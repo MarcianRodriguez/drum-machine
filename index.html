@@ -47,7 +47,7 @@ body.fxoff #nMaster{color:#D43A2F}
 .bb.sol b{color:var(--ink);opacity:1}
 .bb.sol.on b{color:var(--acc)}
 .bb.dimb b{opacity:.25}
-.bb.fut{pointer-events:none}.bb.fut b{opacity:.25}
+.bb.fut{pointer-events:none}
 .bb b.pu{animation:bpulse var(--bd,.5s) linear forwards}
 @keyframes bpulse{0%{opacity:1}100%{opacity:.1}}
 #play rect.pu{animation:splse var(--bd,.5s) linear forwards}
@@ -544,6 +544,7 @@ function paintHead(){
   for(var t=0;t<NT;t++){ for(var q=0;q<N;q++){ var se=stepEls[t][q], isn=q===on; se.classList.toggle('now',isn); se.classList.toggle('hit',isn&&state.pat[t][gi(q)]>0); } }
 }
 function paintBars(){
+  [2,3].forEach(function(k){ document.getElementById('b'+(k+1)).classList.toggle('dimb',state.barSolo!==null); });   /* 3 y 4 (sin funcion): negros, y se atenuan cuando hay un compas en solo */
   [0,1].forEach(function(k){
     var bt=document.getElementById('b'+(k+1)), nb=bt.querySelector('b');
     bt.classList.toggle('on',state.bar===k);
@@ -1310,7 +1311,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261225_03';
+var HOME_VER='v.20261225_04';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
