@@ -175,6 +175,7 @@ body.home #app{display:none}
 .card.stpc{touch-action:none;padding:0;gap:0;display:grid;grid-template-columns:88px 1fr 88px;height:119px;overflow:hidden;transition:background-color .45s ease-out}
 
 .card.tap{transition:none}
+.stpc .btn{touch-action:none}
 .stpc .btn{width:100%;height:100%;border:0;border-radius:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center}
 .stpc .btn:active{background:transparent;opacity:.5}
 .stpc .mid{display:flex;flex-direction:column;gap:12px;padding:18px 0;min-width:0;touch-action:none}
@@ -727,7 +728,7 @@ var ICON_UNDO='<svg width="27" height="27" viewBox="0 0 24 24" fill="none" strok
 function CHEV(d,sz){ return '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(d<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7')+'"/></svg>'; }
 var ICON_SPK='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9.2a4 4 0 010 5.6M18.3 6.6a8 8 0 010 10.8"/></svg>';
 var ICON_SPKM='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
-var ICON_STEP='<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4.9" y="4.9" width="5.2" height="5.2" rx="1.2" fill="#1B1B1B"/><rect x="13.9" y="4.9" width="5.2" height="5.2" rx="1.2"/><rect x="4.9" y="13.9" width="5.2" height="5.2" rx="1.2"/><rect x="13.9" y="13.9" width="5.2" height="5.2" rx="1.2" fill="#1B1B1B"/></svg>';
+var ICON_STEP='<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4.9" y="4.9" width="5.6" height="5.6" rx="1.2" fill="#1B1B1B"/><rect x="13.5" y="4.9" width="5.6" height="5.6" rx="1.2"/><rect x="4.9" y="13.5" width="5.6" height="5.6" rx="1.2"/><rect x="13.5" y="13.5" width="5.6" height="5.6" rx="1.2" fill="#1B1B1B"/></svg>';
 var ICON_MIXNAV='<svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v18M16 3v18"/><rect x="5" y="13" width="6" height="4" rx="1" fill="#1B1B1B"/><rect x="13" y="6" width="6" height="4" rx="1" fill="#1B1B1B"/></svg>';
 var ICON_KNOB='<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15.38 5.75A8 8 0 1 1 8.62 5.75"/><path d="M12 13V5"/></svg>';
 var ICON_MENU='<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4.2 5H19.8M4.2 12H19.8M4.2 19H19.8"/></svg>';
@@ -878,8 +879,8 @@ function stepper(card,o){
     var lastV=0;
     mid.addEventListener('pointerup',function(){ if(swiped){ lastV=0; return; } var nw=Date.now(); if(lastV&&nw-lastV<DBL_MS){ lastV=0; if(o.get()!==o.reset){ o.set(o.reset); show(); } } else lastV=nw; });
   }
-  /* deslizar en horizontal sobre la ventana (fuera de las flechas): sube o baja de a 'swipe' cada 40 px; si venia de un toque de tap tempo, lo cancela */
-  var sw={own:null,act:false,x0:0,y0:0,base:0}, SW_STEP=o.swipe||o.step, SW_PX=40;
+  /* deslizar sobre la ventana (tambien apoyando en las flechas): horizontal (derecha sube) o vertical (arriba sube; no en Paneo) cambia de a 'swipe' cada 40 px; si venia de un toque de tap tempo, lo cancela */
+  var sw={own:null,act:false,x0:0,y0:0,base:0,ax:'h',p0:0}, SW_STEP=o.swipe||o.step, SW_PX=40;
   card.addEventListener('pointerdown',function(e){
     if(sw.own!==null) return;
     sw.own=e.pointerId; sw.act=false; sw.x0=e.clientX; sw.y0=e.clientY; swiped=false; tapUndo=null;
@@ -889,14 +890,14 @@ function stepper(card,o){
     var dx=e.clientX-sw.x0, dy=e.clientY-sw.y0;
     if(!sw.act){
       if(Math.hypot(dx,dy)<10) return;
-      if(Math.abs(dy)>Math.abs(dx)){ sw.own=null; return; }
-      sw.act=true; swiped=true; sw.x0=e.clientX; sw.base=o.get();
+      if(Math.abs(dy)>Math.abs(dx)){ if(o.hOnly){ sw.own=null; return; } sw.ax='v'; } else sw.ax='h';
+      sw.act=true; swiped=true; sw.p0=(sw.ax==='v')?e.clientY:e.clientX; sw.base=o.get();
       try{ card.setPointerCapture(e.pointerId); }catch(_){}
       card.classList.remove('tap'); stopRepeat();   /* si venia de una flecha apoyada, se cancela la repeticion: pasa a ser deslizamiento */
       if(tapUndo){ taps=[]; if(o.get()!==tapUndo.bpm){ o.set(tapUndo.bpm); show(); } sw.base=tapUndo.bpm; tapUndo=null; }
       return;
     }
-    var k=Math.round((e.clientX-sw.x0)/SW_PX), t=sw.base;
+    var k=Math.round((sw.ax==='v'?(sw.p0-e.clientY):(e.clientX-sw.p0))/SW_PX), t=sw.base;
     /* el primer paso va al proximo multiplo del paso en la direccion del deslizamiento; luego de a un paso */
     if(k>0) t=(Math.floor(sw.base/SW_STEP)+1)*SW_STEP+(k-1)*SW_STEP;
     else if(k<0) t=(Math.ceil(sw.base/SW_STEP)-1)*SW_STEP+(k+1)*SW_STEP;
@@ -913,7 +914,7 @@ function heading(card,txt){ var h=document.createElement('h3'); h.textContent=tx
 function openPan(t){
   openWindow(function(c){
     heading(c,'PANEO');
-    stepper(c,{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintMix(t)},min:-100,max:100,step:5,fmt:fmtPan,fast:80,reset:0});
+    stepper(c,{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintMix(t)},min:-100,max:100,step:5,fmt:fmtPan,fast:80,reset:0,hOnly:true});
   });
 }
 function openTempo(){
@@ -1311,7 +1312,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261225_04';
+var HOME_VER='v.20261225_05';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
