@@ -236,7 +236,7 @@ var NT=8;
 var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble toque = 300 ms; volumen inicial */
 var N=16, NS=32;
 var state={
-  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, paintAll:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, paintAll:false, swing:0, vel:100, velView:1, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'drywet', fxOn:true,
   pat:[]
 };
@@ -421,8 +421,8 @@ function setVol(quick){
 var REVK=3.2;
 /* volumen en dB: 100 = 0 dB, 0 = silencio, y cada paso baja lo mismo en toda la barra (5 = -36 dB) */
 function volGain(v){ return v<=0?0:Math.pow(10,-36*(100-v)/95/20); }
-/* velocity en dB: 100 = 0 dB, 5 = -30 dB y cada paso baja lo mismo; no hay piso, todos los valores suenan distinto */
-function velGain(v){ return v<=0?0:Math.pow(10,-30*(100-v)/95/20); }
+/* velocity en dB: 100 = 0 dB, 10 = -30 dB y cada paso baja lo mismo; no hay piso, todos los valores suenan distinto */
+function velGain(v){ return v<=0?0:Math.pow(10,-30*(100-v)/90/20); }
 function audible(t){ var any=state.solo.some(Boolean); return !state.mute[t]&&(!any||state.solo[t]); }
 function applyMix(t){
   if(!ctx||!tr[t]) return;
@@ -809,11 +809,14 @@ function build(){
     buildMixArea(t,sw); row.appendChild(l); row.appendChild(sw); rowsEl.appendChild(row); rowEls[t]=row;
   }
 }
+var VEL_PEACH=['243,214,176','244,200,161','245,187,145','245,173,130','244,159,115','243,145,101','241,130,86','239,116,72','236,100,58','232,83,43'], VEL_808=['226,214,176','231,205,141','236,195,112','240,179,35','241,160,34','239,142,32','235,115,35','225,85,40','220,66,40','216,50,42'];
 function paintStep(t,i){
   var v=state.pat[t][gi(i)], s=stepEls[t][i];
   if(v>0){
-    var a=(0.15+0.85*v/100).toFixed(3);
-    s.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))';
+    var c;
+    if(state.velView===0){ var a=(0.15+0.85*v/100).toFixed(3); c='rgba(232,83,43,'+a+')'; }
+    else { var k=Math.min(9,Math.max(0,Math.round(v/10)-1)); c='rgb('+(state.velView===1?VEL_PEACH:VEL_808)[k]+')'; }
+    s.style.backgroundImage='linear-gradient('+c+','+c+')';
   } else s.style.backgroundImage='none';
   if(s.classList.contains('now')) s.classList.toggle('hit',v>0);
 }
@@ -914,7 +917,7 @@ function heading(card,txt){ var h=document.createElement('h3'); h.textContent=tx
 function openPan(t){
   openWindow(function(c){
     heading(c,'PANEO');
-    stepper(c,{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintMix(t)},min:-100,max:100,step:5,fmt:fmtPan,fast:80,reset:0,hOnly:true});
+    stepper(c,{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintMix(t)},min:-100,max:100,step:5,fmt:fmtPan,fast:80,reset:0});
   });
 }
 function openTempo(){
@@ -932,7 +935,7 @@ function openSwing(){
 function openVel(){
   openWindow(function(c){
     heading(c,'VELOCITY');
-    stepper(c,{get:function(){return state.vel},set:function(n){state.vel=n;paintVel()},min:5,max:100,step:5,fmt:String});
+    stepper(c,{get:function(){return state.vel},set:function(n){state.vel=n;paintVel()},min:10,max:100,step:10,fmt:String});
   });
 }
 var mPaints=[];
@@ -1003,6 +1006,10 @@ function openGeneral(){
     function showP(){ pp.innerHTML='<span>Pintar</span><span>'+(state.paintAll?'Todo':'Vac\u00edos')+'</span>'; }
     pp.addEventListener('click',function(){ state.paintAll=!state.paintAll; showP(); });
     showP(); c.appendChild(pp);
+    var vv=document.createElement('button'); vv.className='item';
+    function showV(){ vv.innerHTML='<span>Velocity</span><span>'+['Opacidad','Durazno','808'][state.velView]+'</span>'; }
+    vv.addEventListener('click',function(){ state.velView=(state.velView+1)%3; paintAll(); showV(); });
+    showV(); c.appendChild(vv);
   });
 }
 var clip=null;
@@ -1110,7 +1117,7 @@ document.addEventListener('pointermove',function(e){
     else { g.mode='none'; }
   }
   if(g.mode==='vel'){
-    var v=Math.min(100,Math.max(5,g.base+5*Math.round((g.ay-e.clientY)/6)));
+    var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/12))/10)*10));
     if(v!==state.pat[g.t][gi(g.i)]){ ensureSnap(); state.pat[g.t][gi(g.i)]=v; paintStep(g.t,g.i); }
     showStepVel(state.pat[g.t][gi(g.i)]);
     return;
@@ -1312,7 +1319,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261225_05';
+var HOME_VER='v.20261225_06';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
