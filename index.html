@@ -227,7 +227,7 @@ body.home #app{display:none}
 <script>
 (function(){
 'use strict';
-var NAMES=['BD','SD','CH','OH','CP','TM','RS','TH'];
+var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble toque = 300 ms; volumen inicial */
 var N=16, NS=32;
@@ -1307,7 +1307,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261224_14';
+var HOME_VER='v.20261224_15';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
