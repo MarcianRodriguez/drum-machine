@@ -136,6 +136,7 @@ body.home #home{display:block}
 body.home #app{display:none}
 #home .hh{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + var(--hrh) + 12px);z-index:2;background:var(--bg)}
 #home .ht{position:absolute;left:var(--pl);top:calc(var(--pt) + 14px);font-size:26px;font-weight:800;white-space:nowrap;line-height:1.2}
+#home .ht b{color:var(--acc);font-weight:800}
 #home .ht span{font-size:13px;font-weight:500;color:#B8B3AA;margin-left:10px}
 #home .hb{position:absolute;top:calc(var(--pt) + 7px);width:var(--hcw);height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
 #home .hb svg{overflow:visible}
@@ -216,7 +217,7 @@ body.home #app{display:none}
 </div>
 <div id="home">
   <div id="hl"></div>
-  <div class="hh"><div class="ht">Drum Machine<span id="hver"></span></div>
+  <div class="hh"><div class="ht"><b>Drum</b>Machine<span id="hver"></span></div>
     <button id="hstar" class="hb" aria-label="Favoritos"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/></svg></button>
     <button id="hplus" class="hb" aria-label="Nuevo beat"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#E8532B" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button></div>
   <div id="hscrim"></div>
@@ -1307,7 +1308,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261224_15';
+var HOME_VER='v.20261225_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
