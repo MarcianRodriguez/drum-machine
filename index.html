@@ -41,6 +41,7 @@ button{font:inherit;color:inherit;margin:0;padding:0;cursor:pointer;touch-action
 #nMaster{color:#1B1B1B}
 body.fxoff #nMaster{color:#D43A2F}
 #undo svg{transform:translate(.7px,-2.6px)}
+#redo svg{transform:translate(-.7px,-2.6px) scaleX(-1)}
 .bb b{opacity:.35}
 .bb.on b{color:var(--acc);opacity:1}
 .bb.sol b{color:var(--ink);opacity:1}
@@ -50,7 +51,7 @@ body.fxoff #nMaster{color:#D43A2F}
 @keyframes bpulse{0%{opacity:1}100%{opacity:.1}}
 #play rect.pu{animation:splse var(--bd,.5s) linear forwards}
 @keyframes splse{0%{fill-opacity:1}100%{fill-opacity:.1925}}
-body.scr-edit #sw,body.scr-edit #vel,body.scr-edit #undo,body.scr-edit #b1,body.scr-edit #b2,body.scr-edit #b3,body.scr-edit #b4,body.scr-master #b3,body.scr-master #b4,body.scr-mixer #b3,body.scr-mixer #b4,body.scr-master #sw,body.scr-mixer #sw,body.scr-master #vel,body.scr-master #undo,body.scr-master #b1,body.scr-master #b2,body.scr-mixer #vel,body.scr-mixer #undo,body.scr-mixer #b1,body.scr-mixer #b2{display:none}
+body.scr-edit #sw,body.scr-edit #vel,body.scr-edit #undo,body.scr-edit #redo,body.scr-edit #b1,body.scr-edit #b2,body.scr-edit #b3,body.scr-edit #b4,body.scr-master #b3,body.scr-master #b4,body.scr-mixer #b3,body.scr-mixer #b4,body.scr-master #sw,body.scr-mixer #sw,body.scr-master #vel,body.scr-master #undo,body.scr-master #redo,body.scr-master #b1,body.scr-master #b2,body.scr-mixer #vel,body.scr-mixer #undo,body.scr-mixer #redo,body.scr-mixer #b1,body.scr-mixer #b2{display:none}
 body.scr-master #rows,body.scr-master #head,body.scr-mixer #head,body.scr-edit #head{visibility:hidden}
 #app{--edbg:#1B1B1B}
 body.scr-edit #rows{visibility:hidden}
@@ -69,7 +70,7 @@ body.scr-edit #edp{display:block}
 body.scr-mixer .steps{visibility:hidden}
 #mscr{display:none;grid-row:3 / span 6;grid-column:1;min-height:0;justify-content:flex-start;gap:4px;position:relative;z-index:1}
 body.scr-master #mscr{display:flex}
-#undo:disabled{opacity:.4}
+#undo:disabled,#redo:disabled{opacity:.4}
 .row .l .btn{border-color:transparent;background:transparent}
 .row .l .btn:active{background:rgba(27,27,27,.08)}
 .row .l .bs.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
@@ -205,6 +206,7 @@ body.home #app{display:none}
     <button id="b3" class="btn bb fut" aria-label="Compás 3 (reservado)" tabindex="-1"><span class="lab">&nbsp;</span><b>3</b></button>
     <button id="b4" class="btn bb fut" aria-label="Compás 4 (reservado)" tabindex="-1"><span class="lab">&nbsp;</span><b>4</b></button>
     <button id="undo" class="btn" aria-label="Deshacer" disabled></button>
+    <button id="redo" class="btn" aria-label="Rehacer" disabled></button>
     <button id="fxp" class="btn" aria-label="Efectos"></button>
     <button id="menu" class="btn" aria-label="Menú"></button>
   </div>
@@ -1011,10 +1013,11 @@ function openPatron(){
   });
 }
 /* ---------- historial (deshacer) ---------- */
-var hist=[];
-function paintUndo(){ document.getElementById('undo').disabled=hist.length===0; }
-function snap(){ hist.push(JSON.stringify(state.pat)); if(hist.length>30) hist.shift(); paintUndo(); }
-function undo(){ if(!hist.length) return; state.pat=JSON.parse(hist.pop()); paintAll(); paintUndo(); }
+var hist=[], histRe=[];
+function paintUndo(){ document.getElementById('undo').disabled=hist.length===0; document.getElementById('redo').disabled=histRe.length===0; }
+function snap(){ hist.push(JSON.stringify(state.pat)); if(hist.length>30) hist.shift(); histRe=[]; paintUndo(); }
+function undo(){ if(!hist.length) return; histRe.push(JSON.stringify(state.pat)); if(histRe.length>30) histRe.shift(); state.pat=JSON.parse(hist.pop()); paintAll(); paintUndo(); }
+function redo(){ if(!histRe.length) return; hist.push(JSON.stringify(state.pat)); if(hist.length>30) hist.shift(); state.pat=JSON.parse(histRe.pop()); paintAll(); paintUndo(); }
 
 /* ---------- gestures on the grid ---------- */
 var g=null, HOLD=HOLD_MS;
@@ -1268,6 +1271,7 @@ function npEnd(e){ if(!np||e.pointerId!==np.pid) return; clearTimeout(np.timer);
 document.addEventListener('pointerup',npEnd); document.addEventListener('pointercancel',npEnd);
 document.getElementById('menu').addEventListener('pointerdown',function(e){ e.preventDefault(); openMenu(); });
 document.getElementById('undo').addEventListener('pointerdown',function(e){ e.preventDefault(); undo(); });
+document.getElementById('redo').addEventListener('pointerdown',function(e){ e.preventDefault(); redo(); });
 function paintFx(){ document.getElementById('fxp').classList.toggle('off',!state.fxOn); document.body.classList.toggle('fxoff',!state.fxOn); }
 document.getElementById('fxp').addEventListener('pointerdown',function(e){ e.preventDefault(); fxToggle(); });
 var bp=null;
@@ -1284,14 +1288,14 @@ function bpEnd(e){ if(!bp||e.pointerId!==bp.pid) return; clearTimeout(bp.timer);
 });
 document.addEventListener('pointerup',bpEnd); document.addEventListener('pointercancel',bpEnd);
 
-document.getElementById('nStep').innerHTML=ICON_STEP; document.getElementById('nMix').innerHTML=ICON_MIXNAV; document.getElementById('nMaster').innerHTML=ICON_FXW; document.getElementById('fxp').innerHTML=ICON_KNOB; document.getElementById('menu').innerHTML=ICON_MENU; document.getElementById('undo').innerHTML=ICON_UNDO;
+document.getElementById('nStep').innerHTML=ICON_STEP; document.getElementById('nMix').innerHTML=ICON_MIXNAV; document.getElementById('nMaster').innerHTML=ICON_FXW; document.getElementById('fxp').innerHTML=ICON_KNOB; document.getElementById('menu').innerHTML=ICON_MENU; document.getElementById('undo').innerHTML=ICON_UNDO; document.getElementById('redo').innerHTML=ICON_UNDO;
 function alignTop(){
   var inEdit=document.body.classList.contains('scr-edit');   /* se mide con la grilla de Pasos: Edicion no tiene parlantes ni sus medidas */
   document.body.classList.remove('scr-edit'); document.body.classList.add('legacy-grid');
   var top=document.getElementById('top').getBoundingClientRect();
   var vr=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, pc=cw+4;
   function put(id,c){ var e=document.getElementById(id); e.style.left=(vr.left+c*pc-top.left)+'px'; e.style.width=cw+'px'; }
-  var C={play:0,nStep:2,nMix:3,nMaster:4,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,fxp:15,menu:17};
+  var C={play:0,nStep:2,nMix:3,nMaster:4,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,menu:17};
   for(var k in C) put(k,C[k]);
   document.body.classList.remove('legacy-grid'); if(inEdit) document.body.classList.add('scr-edit');
 }
@@ -1303,7 +1307,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261224_13';
+var HOME_VER='v.20261224_14';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
