@@ -119,7 +119,7 @@ body:not(.legacy-grid) .step:first-child{margin-left:0}
 .step:first-child{margin-left:0}
 .step.g1,.step.g3{background-color:var(--g-light)}
 /* step tomado (con golpe): toda la pantalla baja al 20% y se difumina, menos el step flotante y el boton VEL */
-.step,#top>*,.row .l{transition:opacity var(--hold-ms,0ms) linear,filter var(--hold-ms,0ms) linear}   /* un solo reloj: lo fija el JS desde STEP_HOLD_MS */
+.step,#top>*,.row .l{transition:opacity var(--hold-ms,0ms) linear var(--hold-delay,0ms),filter var(--hold-ms,0ms) linear var(--hold-delay,0ms)}   /* un solo reloj: lo fija el JS desde STEP_HOLD_MS */
 .step.lifted{opacity:0;transition:none}
 body.holding .step:not(.lifted),body.holding #top>*:not(#vel),body.holding .row .l{opacity:.2;filter:blur(1.5px)}
 .fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;transform-origin:50% 50%}
@@ -1075,30 +1075,35 @@ function redo(){ if(!histRe.length) return; hist.push(JSON.stringify(state.pat))
 /* ---------- gestures on the grid ---------- */
 var g=null;
 /* step tomado: se levanta una copia flotante (fuera de la grilla, no se recorta en los bordes) y el resto de los steps se atenua */
-var HOLD_SCALE=1.2, EARLY_MS=100, BACK_MS=120, RISE_MS=STEP_HOLD_MS-EARLY_MS;   /* el step con golpe empieza a subir a los EARLY_MS, llega a HOLD_SCALE justo a los STEP_HOLD_MS; al cancelar baja desde donde estaba (hasta BACK_MS) */
-function riseStart(){
-  if(!g||g.moved) return;
-  var s=stepEls[g.t][g.i], r=s.getBoundingClientRect(), cs=getComputedStyle(s), f=document.createElement('div');
+/* Mantener un step con golpe: UN solo reloj. Al apoyar el dedo se arma todo junto: la copia flotante, el atenuado y el difuminado
+   esperan EARLY_MS y despues suben durante RISE_MS (= STEP_HOLD_MS - EARLY_MS), asi que terminan exactamente a los STEP_HOLD_MS.
+   El step queda tomado (VEL y vibracion) en el mismo cuadro en que termina esa animacion. No hay temporizadores aparte que se puedan desfasar. */
+var HOLD_SCALE=1.2, EARLY_MS=100, BACK_MS=120, RISE_MS=STEP_HOLD_MS-EARLY_MS;
+function liftStart(){
+  var s=stepEls[g.t][g.i], r=s.getBoundingClientRect(), cs=getComputedStyle(s), f=document.createElement('div'), b=document.body;
   f.className='fl';
   f.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;background-color:'+cs.backgroundColor+';background-image:'+s.style.backgroundImage;
-  document.body.appendChild(f); g.fl=f; s.classList.add('lifted');
-  document.body.style.setProperty('--hold-ms',RISE_MS+'ms'); document.body.classList.add('holding');   /* atenuado y difuminado suben con el mismo reloj que el step */
-  f.animate([{transform:'scale(1)'},{transform:'scale('+HOLD_SCALE+')'}],{duration:RISE_MS,fill:'forwards'});
+  b.appendChild(f); g.fl=f; s.classList.add('lifted');
+  b.style.setProperty('--hold-delay',EARLY_MS+'ms'); b.style.setProperty('--hold-ms',RISE_MS+'ms'); b.classList.add('holding');
+  var me=g, an=f.animate([{transform:'scale(1)'},{transform:'scale('+HOLD_SCALE+')'}],{delay:EARLY_MS,duration:RISE_MS,fill:'both'});
+  (function watch(){   /* se mira el reloj de la propia animacion en cada cuadro, antes de dibujarlo: VEL cambia en el mismo cuadro en que la copia llega al tamano final */
+    if(g!==me||me.fl!==f) return;
+    if(an.currentTime>=EARLY_MS+RISE_MS) holdOn(); else requestAnimationFrame(watch);
+  })();
 }
 function holdOn(){
-  if(!g||g.moved) return;
   g.armed=true; g.before=JSON.stringify(state.pat); g.ay=g.ly; g.base=state.pat[g.t][gi(g.i)];
   showStepVel(g.base);
   if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} }
 }
-function pressCancel(){ clearTimeout(g.rise); clearTimeout(g.timer); flDown(); }
+/* cancelar o soltar: la copia, el atenuado y el difuminado vuelven juntos, con el mismo tiempo, desde donde estaban */
 function flDown(){
-  var f=g.fl; if(!f){ document.body.classList.remove('holding'); return; } g.fl=null;
-  var st=stepEls[g.t][g.i], sc=new DOMMatrix(getComputedStyle(f).transform).a, back=Math.max(40,BACK_MS*(sc-1)/(HOLD_SCALE-1));
-  document.body.style.setProperty('--hold-ms',back+'ms'); document.body.classList.remove('holding');   /* vuelve todo junto, con el mismo tiempo */
+  var f=g.fl; if(!f) return; g.fl=null;
+  var b=document.body, st=stepEls[g.t][g.i], sc=new DOMMatrix(getComputedStyle(f).transform).a, back=Math.max(40,BACK_MS*(sc-1)/(HOLD_SCALE-1)), old=f.getAnimations();
   function done(){ if(f.parentNode) f.parentNode.removeChild(f); st.classList.remove('lifted'); }
-  if(sc<=1.001){ done(); return; }
-  var old=f.getAnimations(), a=f.animate([{transform:'scale('+sc+')'},{transform:'scale(1)'}],{duration:back,fill:'forwards'});
+  b.style.setProperty('--hold-delay','0ms'); b.style.setProperty('--hold-ms',back+'ms'); b.classList.remove('holding');
+  if(sc<=1.001){ old.forEach(function(o){ o.cancel(); }); done(); return; }
+  var a=f.animate([{transform:'scale('+sc+')'},{transform:'scale(1)'}],{duration:back,fill:'forwards'});
   old.forEach(function(o){ o.cancel(); });
   a.onfinish=a.oncancel=done;
 }
@@ -1108,12 +1113,14 @@ function stepAtX(x){
   return best;
 }
 /* banda elastica: el modo lo fija el step donde se empezo (vacio = pinta, lleno = borra), hacia cualquier lado;
-   el step de inicio se aplica apenas se decide el eje horizontal; volver hacia el inicio achica la banda */
+   volver hacia el inicio achica la banda; volver al punto de apoyo la deshace entera y termina el gesto */
 function applyRange(x){
+  if(g.over) return;                                   /* el gesto ya termino: no hay mas movimiento hasta soltar */
   /* el step de partida depende solo de la distancia al punto donde se apoyo el dedo (AXIS_PX); los demas, solo de donde esta el dedo.
      Un vecino nunca queda aplicado sin el de partida. Asi cada paso del dedo cambia un solo step, al ir y al volver. */
-  var cur=stepAtX(x), si=g.si, lo=1, hi=0;
-  if(Math.abs(x-g.x)>=AXIS_PX){ lo=Math.min(cur,si); hi=Math.max(cur,si); }
+  var cur=stepAtX(x), si=g.si, lo=1, hi=0, on=Math.abs(x-g.x)>=AXIS_PX;
+  if(g.applied&&!on) g.over=true;                      /* volvio al punto de apoyo: se deshace todo el movimiento y el gesto termina */
+  if(on){ g.applied=true; lo=Math.min(cur,si); hi=Math.max(cur,si); }
   for(var q=0;q<N;q++){
     var want=g.orig[q];
     if(q>=lo&&q<=hi){
@@ -1130,7 +1137,7 @@ function hzStart(){
 function endGesture(e){
   if(!g||e.pointerId!==g.pid) return;
   var tap=e.type==='pointerup'&&!g.armed&&!g.moved;   /* primero se decide que fue el gesto; despues se actua */
-  pressCancel();
+  flDown();
   if(g.drag){
     var hh=g.hist, vv=0;
     if(hh&&hh.length>1){ var dtt=hh[hh.length-1].t-hh[0].t; if(dtt>0) vv=(hh[hh.length-1].x-hh[0].x)/dtt; }
@@ -1152,24 +1159,24 @@ rowsEl.addEventListener('pointerdown',function(e){
   if(g||slideAnims.length||state.screen!=='step') return;      /* otro dedo o animacion: se ignora */
   initAudio();
   var t=+s.dataset.t, i=+s.dataset.i;
-  g={pid:e.pointerId,t0:Date.now(),t:t,i:i,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,ay:0,armed:false,moved:false,before:null,base:0,timer:null,rise:null,fl:null};
-  if(state.pat[t][gi(i)]>0){ g.rise=setTimeout(riseStart,EARLY_MS); g.timer=setTimeout(holdOn,STEP_HOLD_MS); }   /* un step vacio solo se toca: no tiene mantener, ni reloj ni animacion */
+  g={pid:e.pointerId,t0:Date.now(),t:t,i:i,x:e.clientX,y:e.clientY,ly:e.clientY,ay:0,armed:false,moved:false,applied:false,over:false,before:null,base:0,fl:null};
+  if(state.pat[t][gi(i)]>0) liftStart();   /* un step vacio solo se toca: no tiene mantener, ni reloj ni animacion */
 });
 document.addEventListener('pointermove',function(e){
   if(!g||e.pointerId!==g.pid) return;
   if(!g.armed){
     var dx0=e.clientX-g.x, dy0=e.clientY-g.y;
     if(!g.moved&&Math.hypot(dx0,dy0)>AXIS_PX){
-      g.moved=true; pressCancel();
+      g.moved=true; flDown();
       if(Math.abs(dx0)<Math.abs(dy0)) startVScroll(e.pointerId,e.clientY); else hzStart();   /* los primeros pixeles fijan el eje: vertical = scroll, horizontal = pintar/borrar en esta fila */
     }
-    if(g.hz){ applyRange(e.clientX); g.lx=e.clientX; g.ly=e.clientY; return; }
+    if(g.hz){ applyRange(e.clientX); return; }
     if(g.drag){
       var nw=performance.now(); g.hist.push({t:nw,x:e.clientX});
       while(g.hist.length>2&&nw-g.hist[0].t>100) g.hist.shift();
       dragMove(e.clientX-g.x-g.dOff);
     }
-    g.lx=e.clientX; g.ly=e.clientY; return;
+    g.ly=e.clientY; return;
   }
   /* step tomado: el toque ya no pinta ni borra; solo cambia el velocity en vertical (el horizontal queda libre para subdividir) */
   var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/STEP_DRAG_PX))/10)*10));
@@ -1369,7 +1376,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_06';
+var HOME_VER='v.20261226_07';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
