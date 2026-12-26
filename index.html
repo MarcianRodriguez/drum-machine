@@ -77,6 +77,9 @@ body.scr-master #mscr{display:flex}
 .row .l .bs.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .row .l .bs.mu{background:#D43A2F;border-color:#D43A2F;color:#fff}
 .bs svg{display:block;margin:auto}
+#clip{position:absolute;top:0;height:100%;display:none;align-items:center;justify-content:center;pointer-events:none}
+#clip::before{content:'';width:16px;height:16px;border-radius:50%;background:var(--clip,transparent)}
+body.scr-master #clip{display:flex}
 #fxp{display:none}
 body.scr-master #fxp{display:flex}
 #fxp.off{opacity:.4}
@@ -187,6 +190,7 @@ body.home #app{display:none}
 .sl .n{position:absolute;top:8px;left:0;right:0;z-index:3;font-size:16px;font-weight:700;line-height:1;text-align:center;pointer-events:none}
 .sl .zn{flex:1;min-height:0;width:100%;display:flex;justify-content:center;padding:0;touch-action:none}
 .sl .bar{position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;background:linear-gradient(to top,#E7E3DC var(--lo,0%),var(--acc,#E8532B) var(--lo,0%),var(--acc,#E8532B) var(--hi,0%),#E7E3DC var(--hi,0%))}
+.sl .bar::after{content:'';position:absolute;left:0;right:0;bottom:var(--ref,100%);height:var(--ov,0%);background:#FF2A1F}
 .sl .mk{position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--acc);z-index:2}
 .sl .nmx{position:absolute;left:0;right:0;bottom:8px;z-index:3;line-height:1;text-align:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}
 #rot{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:20;text-align:center;padding:24px}
@@ -213,6 +217,7 @@ body.home #app{display:none}
     <button id="redo" class="btn" aria-label="Rehacer" disabled></button>
     <button id="fxp" class="btn" aria-label="Efectos"></button>
     <button id="menu" class="btn" aria-label="Menú"></button>
+    <div id="clip" aria-hidden="true"></div>
   </div>
   <div id="head"></div>
   <div id="vp"><div id="rows"></div><div id="edp"></div></div>
@@ -234,7 +239,7 @@ body.home #app{display:none}
 var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble toque = 300 ms; volumen inicial */
-var SLIDE_PX=35, REP_MS=160;   /* deslizar: 35 px por paso (ventanas y velocity de un step); flecha mantenida: un paso cada 160 ms */
+var SLIDE_PX=35, STEP_DRAG_PX=35, REP_MS=160;   /* px por paso al deslizar: SLIDE_PX en las ventanas, STEP_DRAG_PX al mantener y arrastrar sobre un step; flecha mantenida: un paso cada 160 ms */
 var N=16, NS=32;
 var state={
   editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
@@ -352,13 +357,37 @@ function initCrush(){
     }catch(e){ crushFallback(); }
   } else crushFallback();
 }
+/* final de la cadena: limitador (aprieta lo que pasa de -4 dB) y recorte suave (nunca pasa de 1.0); si se empuja el volumen, suena apretado y sucio, no recortado en el parlante */
+var limiter=null, clipAn=null, clipBuf=null, clipLevel=0, clipUntil=0;
+function initLimiter(){
+  limiter=ctx.createDynamicsCompressor();
+  limiter.threshold.value=-4; limiter.knee.value=0; limiter.ratio.value=20; limiter.attack.value=0.001; limiter.release.value=0.08;
+  var pre=ctx.createGain(); pre.gain.value=0.25;   /* la curva cubre -4..+4 de la senal; asi entra todo */
+  var sc=ctx.createWaveShaper(), cu=new Float32Array(8193);
+  for(var q=0;q<8193;q++){ var x=Math.abs((q/4096-1)*4), y=x<=0.8?x:0.8+0.2*Math.tanh((x-0.8)/0.2); cu[q]=q<4096?-y:y; }
+  sc.curve=cu;
+  clipAn=ctx.createAnalyser(); clipAn.fftSize=2048; clipBuf=new Float32Array(2048);
+  master.connect(limiter); limiter.connect(clipAn); limiter.connect(pre); pre.connect(sc); sc.connect(ctx.destination);
+  clipTick();
+}
+/* indicador de clip (pantalla Efectos): amarillo = el limitador aprieta fuerte (mas de 6 dB); rojo = la senal llego al techo y actua el recorte; cada aviso queda 250 ms */
+var clipEl=null, clipCol='';
+function clipTick(){
+  requestAnimationFrame(clipTick);
+  if(!document.body.classList.contains('scr-master')) return;
+  clipAn.getFloatTimeDomainData(clipBuf);
+  var pk=0; for(var i=0;i<clipBuf.length;i++){ var a=Math.abs(clipBuf[i]); if(a>pk) pk=a; }
+  var now=performance.now(), lv=pk>=1?2:(limiter.reduction<=-6?1:0);
+  if(lv>0&&(lv>=clipLevel||now>clipUntil)){ clipLevel=lv; clipUntil=now+250; } else if(now>clipUntil) clipLevel=0;
+  var col=clipLevel===2?'#FF2A1F':clipLevel===1?'#F0B323':'transparent';
+  if(col!==clipCol){ clipCol=col; (clipEl||(clipEl=document.getElementById('clip'))).style.setProperty('--clip',col); }
+}
 function initAudio(){
   if(ctx){ if(ctx.state==='suspended') ctx.resume(); return; }
   if(!AC) return;
   ctx=new AC();
-  var comp=ctx.createDynamicsCompressor();
   master=ctx.createGain(); master.gain.value=0.9;
-  master.connect(comp); comp.connect(ctx.destination);
+  initLimiter();
   bus=ctx.createGain(); fHP=filt('highpass',20,0.707); fLP=filt('lowpass',20000,0.707);
   var satSum=ctx.createGain();
   crushIn=ctx.createGain(); crushOut=ctx.createGain(); crushIn.connect(crushOut);
@@ -434,7 +463,9 @@ function setVol(quick){
 }
 var REVK=3.2;
 /* volumen en dB: 100 = 0 dB, 0 = silencio, y cada paso baja lo mismo en toda la barra (5 = -36 dB) */
-function volGain(v){ return v<=0?0:Math.pow(10,-36*(100-v)/95/20); }
+/* volumen: 100 = 0 dB; abajo cae 36 dB hasta 5 (0 = silencio); arriba sube hasta +6 dB en 120 */
+var VOL_REF=100, VOL_MAX=120;
+function volGain(v){ return v<=0?0:Math.pow(10,(v<=VOL_REF?-36*(VOL_REF-v)/95:6*(v-VOL_REF)/(VOL_MAX-VOL_REF))/20); }
 /* velocity en dB: 100 = 0 dB, 10 = -30 dB y cada paso baja lo mismo; no hay piso, todos los valores suenan distinto */
 function velGain(v){ return v<=0?0:Math.pow(10,-30*(100-v)/90/20); }
 function audible(t){ var any=state.solo.some(Boolean); return !state.mute[t]&&(!any||state.solo[t]); }
@@ -959,6 +990,7 @@ function slider(d){
     var v=state.master[d.k], f=(v-d.min)/(d.max-d.min);
     var lo=d.ctr?Math.min(f,0.5):0, hi=d.ctr?Math.max(f,0.5):f;
     bar.style.setProperty('--lo',(lo*100)+'%'); bar.style.setProperty('--hi',(hi*100)+'%');
+    if(d.ref!==undefined){ var rf=(d.ref-d.min)/(d.max-d.min)*100; bar.style.setProperty('--ref',rf+'%'); bar.style.setProperty('--ov',Math.max(0,f*100-rf)+'%'); }
     num.classList.toggle('pend',d.k==='vol'&&!!volPend);
     num.textContent=(d.k==='rev'&&state.revMode!=='send')?(100-v)+'/'+v:(d.ctr&&v>0?'+':'')+v;
   }
@@ -987,7 +1019,7 @@ function slider(d){
 }
 function buildMaster(){
   var m=document.getElementById('mscr');
-  [{k:'pitch',lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:100,step:5,ctr:false,reset:true,def:100}]
+  [{k:'pitch',lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF,ref:VOL_REF}]
     .forEach(function(d){ m.appendChild(slider(d)); });
 }
 function openMenu(){
@@ -1120,7 +1152,7 @@ document.addEventListener('pointermove',function(e){
     else { g.mode='none'; }
   }
   if(g.mode==='vel'){
-    var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/SLIDE_PX))/10)*10));
+    var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/STEP_DRAG_PX))/10)*10));
     if(v!==state.pat[g.t][gi(g.i)]){ ensureSnap(); state.pat[g.t][gi(g.i)]=v; paintStep(g.t,g.i); }
     showStepVel(state.pat[g.t][gi(g.i)]);
     return;
@@ -1310,7 +1342,7 @@ function alignTop(){
   var top=document.getElementById('top').getBoundingClientRect();
   var vr=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, pc=cw+4;
   function put(id,c){ var e=document.getElementById(id); e.style.left=(vr.left+c*pc-top.left)+'px'; e.style.width=cw+'px'; }
-  var C={play:0,nStep:2,nMix:3,nMaster:4,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,menu:17};
+  var C={play:0,nStep:2,nMix:3,nMaster:4,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,clip:16,menu:17};
   for(var k in C) put(k,C[k]);
   document.body.classList.remove('legacy-grid'); if(inEdit) document.body.classList.add('scr-edit');
 }
@@ -1322,7 +1354,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261225_09';
+var HOME_VER='v.20261226_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
