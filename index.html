@@ -234,11 +234,11 @@ body.home #app{display:none}
 var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble toque = 300 ms; volumen inicial */
-var SLIDE_PX=40, REP_MS=160;   /* deslizar: 40 px por paso (ventanas y velocity de un step); flecha mantenida: un paso cada 160 ms */
+var SLIDE_PX=35, REP_MS=160;   /* deslizar: 35 px por paso (ventanas y velocity de un step); flecha mantenida: un paso cada 160 ms */
 var N=16, NS=32;
 var state={
   editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'drywet', fxOn:true,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true,
   pat:[]
 };
 for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);}
@@ -257,7 +257,7 @@ state.pat[6][23]=70; state.pat[6][31]=60; state.pat[7][28]=80;
 
 /* ---------- audio ---------- */
 var AC=window.AudioContext||window.webkitAudioContext;
-var ctx=null, master=null, noiseBuf=null, tr=[], bus=null, fHP=null, fLP=null, wet=null, dryG=null, satDry=null, satWet=null, satPre=null, satLP=null, satPost=null, satShelf=null, pitchR=1;
+var ctx=null, master=null, noiseBuf=null, tr=[], bus=null, fHP=null, fLP=null, wet=null, dryG=null, cmp=null, cmpMk=null, cmpDry=null, cmpWet=null, satDry=null, satWet=null, satPre=null, satLP=null, satPost=null, satShelf=null, pitchR=1;
 
 var CVN=3, cvs=[], cvIn=[], cvAct=0, cvLen=[], cvClr=[], revLenCur=0, revT=null, revFeed=null, revLive=false, revSleepT=null;
 function revSec(){ return 0.3+1.3*(state.master.rev/100); }
@@ -299,8 +299,17 @@ function revUpdate(){
   if(Math.abs(revSec()-revLenCur)<0.03) return;
   revT=setTimeout(swapIR,200);
 }
+/* ---------- compresion: 0 = apagada (camino directo); 5..100 = ratio 4:1 a 12:1, umbral -12 a -36 dB, ataque rapido, volumen compensado ---------- */
+function compApply(){
+  if(!ctx||!cmp) return;
+  var T=ctx.currentTime, v=state.fxOn?state.master.comp:0, on=v>0, t=on?(v-5)/95:0;
+  var thr=-12-24*t, ratio=4+8*t;
+  cmp.threshold.setTargetAtTime(thr,T,0.02); cmp.ratio.setTargetAtTime(ratio,T,0.02);
+  cmpMk.gain.setTargetAtTime(Math.pow(10,(-thr*(1-1/ratio)*0.15)/20),T,0.02);
+  cmpWet.gain.setTargetAtTime(on?1:0,T,0.02); cmpDry.gain.setTargetAtTime(on?0:1,T,0.02);
+}
 /* ---------- crush ---------- */
-var crushOut=null, crushNode=null, crushBits=0;
+var crushIn=null, crushOut=null, crushNode=null, crushBits=0;
 var CRUSH_SRC=`class Crush extends AudioWorkletProcessor{
 static get parameterDescriptors(){return [{name:'bits',defaultValue:24,minValue:1,maxValue:24},{name:'hold',defaultValue:1,minValue:1,maxValue:64}];}
 constructor(){super();this.c=[0,0];this.h=[0,0];}
@@ -328,8 +337,8 @@ function crushApply(){
 }
 function insertCrush(n){
   if(crushNode||!ctx) return;
-  try{ bus.disconnect(crushOut); }catch(_){}
-  bus.connect(n); n.connect(crushOut); crushNode=n; crushApply();
+  try{ crushIn.disconnect(crushOut); }catch(_){}
+  crushIn.connect(n); n.connect(crushOut); crushNode=n; crushApply();
 }
 function crushFallback(){ if(ctx&&!crushNode) insertCrush(ctx.createWaveShaper()); }
 function initCrush(){
@@ -352,7 +361,11 @@ function initAudio(){
   master.connect(comp); comp.connect(ctx.destination);
   bus=ctx.createGain(); fHP=filt('highpass',20,0.707); fLP=filt('lowpass',20000,0.707);
   var satSum=ctx.createGain();
-  crushOut=ctx.createGain(); bus.connect(crushOut); initCrush();
+  crushIn=ctx.createGain(); crushOut=ctx.createGain(); crushIn.connect(crushOut);
+  cmp=ctx.createDynamicsCompressor(); cmp.knee.value=6; cmp.attack.value=0.01; cmp.release.value=0.12;
+  cmpMk=ctx.createGain(); cmpWet=ctx.createGain(); cmpDry=ctx.createGain();
+  bus.connect(cmp); cmp.connect(cmpMk); cmpMk.connect(cmpWet); cmpWet.connect(crushIn);
+  bus.connect(cmpDry); cmpDry.connect(crushIn); initCrush();
   satDry=ctx.createGain(); crushOut.connect(satDry); satDry.connect(satSum);
   satShelf=filt('lowshelf',200); satShelf.gain.value=0;
   satPre=ctx.createGain(); var shp=ctx.createWaveShaper(), cu=new Float32Array(2049);
@@ -390,7 +403,7 @@ function setMaster(){
   dryG.gain.setTargetAtTime(state.revMode==='send'?1:1-r,T,0.02);
   if(r>0){ revWake(); wet.gain.setTargetAtTime(r*REVK,T,0.02); revUpdate(); }
   else { wet.gain.setTargetAtTime(0,T,0.005); revSleep(); }
-  crushApply();
+  compApply(); crushApply();
   setVol(false);
 }
 /* volumen general: 100 = 0 dB, 0 = silencio; arrastrar suaviza ~3 ms, el doble toque sube con rampa lineal de 5 ms (sin clic) */
@@ -974,7 +987,7 @@ function slider(d){
 }
 function buildMaster(){
   var m=document.getElementById('mscr');
-  [{k:'pitch',lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'crush',lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:100,step:5,ctr:false,reset:true,def:100}]
+  [{k:'pitch',lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:100,step:5,ctr:false,reset:true,def:100}]
     .forEach(function(d){ m.appendChild(slider(d)); });
 }
 function openMenu(){
@@ -1309,7 +1322,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261225_08';
+var HOME_VER='v.20261225_09';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
