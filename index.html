@@ -118,10 +118,12 @@ body:not(.legacy-grid) .step:first-child{margin-left:0}
 .step:nth-child(4n+1){margin-left:10px}
 .step:first-child{margin-left:0}
 .step.g1,.step.g3{background-color:var(--g-light)}
-.step{transition:opacity .12s}
+/* step tomado: toda la pantalla baja al 20% (nitido o difuso, segun General) menos el step flotante y el boton VEL */
+.step,#top>*,.row .l{transition:opacity .12s,filter .12s}
 .step.armed{opacity:0;transition:none}
-body.holding .step:not(.armed){opacity:.3}
-.fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;box-shadow:0 6px 14px rgba(0,0,0,.38);transform-origin:50% 50%}
+body.holding .step:not(.armed),body.holding #top>*:not(#vel),body.holding .row .l{opacity:.2}
+body.holding.hold-blur .step:not(.armed),body.holding.hold-blur #top>*:not(#vel),body.holding.hold-blur .row .l{filter:blur(1.5px)}
+.fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;transform-origin:50% 50%}
 #vel.vstep b,#vel.vstep .lab{color:#E8532B}
 .row.dim .nm,.row.dim .steps,.row.dim .mixarea{opacity:.4}
 .ms{font-size:16px;font-weight:700}
@@ -245,7 +247,7 @@ var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble to
 var SLIDE_PX=35, STEP_DRAG_PX=35, REP_MS=160;   /* px por paso al deslizar: SLIDE_PX en las ventanas, STEP_DRAG_PX al mantener y arrastrar sobre un step; flecha mantenida: un paso cada 160 ms */
 var N=16, NS=32;
 var state={
-  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, holdBlur:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true,
   pat:[]
 };
@@ -1026,6 +1028,7 @@ function buildMaster(){
   [{k:'pitch',lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF,ref:VOL_REF}]
     .forEach(function(d){ m.appendChild(slider(d)); });
 }
+document.body.classList.toggle('hold-blur',state.holdBlur);
 function openMenu(){
   openWindow(function(c){
     function item(txt,off){ var b=document.createElement('button'); b.className='item'+(off?' off':''); b.innerHTML='<span>'+txt+'</span>'+ICON_CHEV; if(off) b.disabled=true; c.appendChild(b); return b; }
@@ -1049,6 +1052,10 @@ function openGeneral(){
     function showH(){ h.innerHTML='<span>Hi-Hat</span><span>'+(state.hhCut?'Cortar':'Libre')+'</span>'; }
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
     showH(); c.appendChild(h);
+    var d=document.createElement('button'); d.className='item';
+    function showD(){ d.innerHTML='<span>Atenuado</span><span>'+(state.holdBlur?'Difuso':'N\u00edtido')+'</span>'; document.body.classList.toggle('hold-blur',state.holdBlur); }
+    d.addEventListener('click',function(){ state.holdBlur=!state.holdBlur; showD(); });
+    showD(); c.appendChild(d);
   });
 }
 var clip=null;
@@ -1361,7 +1368,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_02';
+var HOME_VER='v.20261226_03';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
