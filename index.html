@@ -12,15 +12,16 @@
 <meta name="claude:search" content="Máquina de ritmos con secuenciador de 16 pasos y 8 sonidos sintetizados (bombo, redoblante, hi-hat cerrado y abierto, clap, tom medio, rimshot y tom agudo). Se toca la grilla para armar un patrón, con tempo, swing, volumen, paneo y velocity. Diseño minimalista en horizontal, pensado para celular. También se conoce como drum machine o step sequencer.">
 <style>
 :root{
+  --dim-op:.3; --hold-dim:.2; --hold-blur:1.5px;   /* atenuado de filas (mute / fuera de solo), y atenuado y difuminado de la pantalla al mantener un step */
   --bg:#F5F3EF; --ink:#1B1B1B; --line:#C9C4B8; --muted:#6B675F; --acc:#E8532B;
   --g-dark:#E7E3DC; --g-light:#EEEBE5; --gap:6px;
   --pl:max(16px,env(safe-area-inset-left)); --pr:max(16px,env(safe-area-inset-right)); --pt:max(14px,env(safe-area-inset-top)); --pb:max(14px,env(safe-area-inset-bottom));
   --hcw:calc((max(100vw,560px) - var(--pl) - var(--pr) - 68px)/18); --hrh:calc((100dvh - var(--pt) - var(--pb) - 48px)/7);
 }
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}   /* nada de la app se puede seleccionar ni abre la lupa al mantener */
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden}
+  overflow:hidden}
 body{display:flex;align-items:center;justify-content:center}
 #app{width:100%;height:100dvh;min-width:560px;
   padding:var(--pt) var(--pr) var(--pb) var(--pl);
@@ -83,12 +84,12 @@ body.scr-master #clip{display:flex}
 #fxp{display:none}
 body.scr-master #fxp{display:flex}
 #fxp.off{opacity:.4}
-body.fxoff #mscr .sl:not(.vol){opacity:.4}
+#mscr .sl.off{opacity:.4}   /* efecto apagado (general o individual): el mismo aspecto */
 /* v27: lengüeta negra (Edición) */
 /* v27: Step: solo negro y mute rojo sin fondo, resto de parlantes atenuados, nombre y parlante mas grandes */
 body:not(.scr-edit):not(.scr-master) .row .l .bs.on{background:transparent;border-color:transparent;color:var(--ink)}
 body:not(.scr-edit):not(.scr-master) .row .l .bs.mu{background:transparent;border-color:transparent;color:#D43A2F}
-body:not(.scr-edit):not(.scr-master) .row.dim .bs:not(.mu){opacity:.4}
+body:not(.scr-edit):not(.scr-master) .row.dim .bs:not(.mu){opacity:var(--dim-op)}
 body:not(.scr-edit):not(.scr-master) .row .l .nm{font-size:17px}
 body:not(.scr-edit):not(.scr-master) .row .l .bs svg{width:32px;height:32px}
 #head{display:flex;height:6px;margin:0 0 0 calc(var(--cw,41.33px)*2 + 8px);grid-row:2;grid-column:1}
@@ -121,10 +122,11 @@ body:not(.legacy-grid) .step:first-child{margin-left:0}
 /* step tomado (con golpe): toda la pantalla baja al 20% y se difumina, menos el step flotante y el boton VEL */
 .step,#top>*,.row .l{transition:opacity var(--hold-ms,0ms) linear var(--hold-delay,0ms),filter var(--hold-ms,0ms) linear var(--hold-delay,0ms)}   /* un solo reloj: lo fija el JS desde STEP_HOLD_MS */
 .step.lifted{opacity:0;transition:none}
-body.holding .step:not(.lifted),body.holding #top>*:not(#vel),body.holding .row .l{opacity:.2;filter:blur(1.5px)}
+body.holding .step:not(.lifted),body.holding #top>*:not(#vel),body.holding .row .l{opacity:var(--hold-dim)}
+body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.holding.blur .row .l{filter:blur(var(--hold-blur))}
 .fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;transform-origin:50% 50%}
 #vel.vstep b,#vel.vstep .lab{color:#E8532B}
-.row.dim .nm,.row.dim .steps,.row.dim .mixarea{opacity:.4}
+.row.dim .nm,.row.dim .steps,.row.dim .mixarea{opacity:var(--dim-op)}
 .ms{font-size:16px;font-weight:700}
 .mixarea{display:none;position:absolute;left:calc(-2*var(--cw,41.33px) - 4px);right:4px;top:4px;bottom:4px}
 body.scr-mixer .mixarea{display:block}
@@ -194,7 +196,6 @@ body.home #app{display:none}
 .sl .n{position:absolute;top:8px;left:0;right:0;z-index:3;font-size:16px;font-weight:700;line-height:1;text-align:center;pointer-events:none}
 .sl .zn{flex:1;min-height:0;width:100%;display:flex;justify-content:center;padding:0;touch-action:none}
 .sl .bar{position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;background:linear-gradient(to top,#E7E3DC var(--lo,0%),var(--acc,#E8532B) var(--lo,0%),var(--acc,#E8532B) var(--hi,0%),#E7E3DC var(--hi,0%))}
-.sl .bar::after{content:'';position:absolute;left:0;right:0;bottom:var(--ref,100%);height:var(--ov,0%);background:#FF2A1F}
 .sl .mk{position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--acc);z-index:2}
 .sl .nmx{position:absolute;left:0;right:0;bottom:8px;z-index:3;line-height:1;text-align:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}
 #rot{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:20;text-align:center;padding:24px}
@@ -244,10 +245,11 @@ var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, STEP_HOLD_MS=350, DBL_MS=300, VOL0=90;   /* mantener un boton = 400 ms; mantener un step con golpe = 350 ms (propio, no es un boton); doble toque = 300 ms; volumen inicial */
 var SLIDE_PX=35, STEP_DRAG_PX=35, REP_MS=160, AXIS_PX=10;   /* px por paso al deslizar: SLIDE_PX en las ventanas, STEP_DRAG_PX al mantener y arrastrar sobre un step; flecha mantenida: un paso cada 160 ms */
+var DIM_OPTS=[0.3,0.2];   /* atenuado de las filas (mute / fuera de solo): se elige en General; state.dimOp es el indice */
 var N=16, NS=32;
 var state={
   editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false, dimOp:0,
   pat:[]
 };
 for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);}
@@ -309,9 +311,11 @@ function revUpdate(){
   revT=setTimeout(swapIR,200);
 }
 /* ---------- compresion: 0 = apagada (camino directo); 5..100 = ratio 4:1 a 12:1, umbral -12 a -36 dB, ataque rapido, volumen compensado ---------- */
+/* un efecto suena si el interruptor general esta prendido y ese efecto no fue apagado por separado */
+function fxActive(k){ return state.fxOn&&!state.fxOff[k]; }
 function compApply(){
   if(!ctx||!cmp) return;
-  var T=ctx.currentTime, v=state.fxOn?state.master.comp:0, on=v>0, t=on?(v-5)/95:0;
+  var T=ctx.currentTime, v=fxActive('comp')?state.master.comp:0, on=v>0, t=on?(v-5)/95:0;
   var thr=-12-24*t, ratio=4+8*t;
   cmp.threshold.setTargetAtTime(thr,T,0.02); cmp.ratio.setTargetAtTime(ratio,T,0.02);
   cmpMk.gain.setTargetAtTime(Math.pow(10,(-thr*(1-1/ratio)*0.15)/20),T,0.02);
@@ -330,7 +334,7 @@ return true;}}
 registerProcessor('crush',Crush);`;
 function crushApply(){
   if(!ctx||!crushNode) return;
-  var a=(state.fxOn?state.master.crush:0)/100;
+  var a=(fxActive('crush')?state.master.crush:0)/100;
   if(crushNode.parameters){
     var T=ctx.currentTime;
     crushNode.parameters.get('bits').setTargetAtTime(a<=0?24:16-13*a,T,0.01);
@@ -426,8 +430,8 @@ function initAudio(){
   if(ctx.state==='suspended') ctx.resume();
 }
 function setMaster(){
-  var m=state.master; pitchR=Math.pow(2,(state.fxOn?m.pitch:0)/12);   /* con los efectos apagados el pitch tambien se apaga */
-  if(!ctx) return; var T=ctx.currentTime, on=state.fxOn, sa=on?m.sat/100:0, dr=1+sa*9, r=on?m.rev/100:0, fv=on?m.filter:0;
+  var m=state.master; pitchR=Math.pow(2,(fxActive('pitch')?m.pitch:0)/12);   /* apagado el efecto, el pitch tambien se apaga */
+  if(!ctx) return; var T=ctx.currentTime, sa=fxActive('sat')?m.sat/100:0, dr=1+sa*9, r=fxActive('rev')?m.rev/100:0, fv=fxActive('filter')?m.filter:0;
   satDry.gain.setTargetAtTime(1-sa,T,0.02); satWet.gain.setTargetAtTime(sa,T,0.02);
   satShelf.gain.setTargetAtTime(sa*8,T,0.02); satPre.gain.setTargetAtTime(dr,T,0.02);
   satPost.gain.setTargetAtTime(0.5/Math.tanh(dr*1.1),T,0.02); satLP.frequency.setTargetAtTime(14000-sa*8000,T,0.02);
@@ -995,15 +999,20 @@ function slider(d){
     var v=state.master[d.k], f=(v-d.min)/(d.max-d.min);
     var lo=d.ctr?Math.min(f,0.5):0, hi=d.ctr?Math.max(f,0.5):f;
     bar.style.setProperty('--lo',(lo*100)+'%'); bar.style.setProperty('--hi',(hi*100)+'%');
-    if(d.ref!==undefined){ var rf=(d.ref-d.min)/(d.max-d.min)*100; bar.style.setProperty('--ref',rf+'%'); bar.style.setProperty('--ov',Math.max(0,f*100-rf)+'%'); }
+    col.classList.toggle('off',!!d.canOff&&!fxActive(d.k));
     num.classList.toggle('pend',d.k==='vol'&&!!volPend);
     num.textContent=(d.k==='rev'&&state.revMode!=='send')?(100-v)+'/'+v:(d.ctr&&v>0?'+':'')+v;
   }
-  var base=0, y0=0, own=null, moved=false, lastTap=0;
+  var base=0, y0=0, own=null, moved=false, lastTap=0, tm=null, held=false;
   zone.addEventListener('pointerdown',function(e){
     if(own!==null) return; e.preventDefault(); own=e.pointerId;
     try{ zone.setPointerCapture(e.pointerId); }catch(_){}
-    base=state.master[d.k]; y0=e.clientY; moved=false;
+    base=state.master[d.k]; y0=e.clientY; moved=false; held=false;
+    if(d.canOff) tm=setTimeout(function(){   /* mantener sin mover: apaga o prende este efecto (el valor se conserva) */
+      if(own===null||moved) return;
+      held=true; lastTap=0; state.fxOff[d.k]=!state.fxOff[d.k]; setMaster(); paint();
+      if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} }
+    },HOLD_MS);
   });
   zone.addEventListener('pointermove',function(e){
     if(e.pointerId!==own) return;
@@ -1013,10 +1022,10 @@ function slider(d){
     v=Math.round(v/d.step)*d.step; v=Math.min(d.max,Math.max(d.min,v));
     if(v!==state.master[d.k]){ if(d.k==='vol'&&volPend){ volPend=null; paintMaster(); } state.master[d.k]=v; setMaster(); paint(); }
   });
-  function rel(e){ if(e.pointerId===own) own=null; }
+  function rel(e){ if(e.pointerId===own){ own=null; clearTimeout(tm); } }
   zone.addEventListener('pointerup',function(e){
     var mine=(e.pointerId===own); rel(e);
-    if(!mine||moved||!d.reset) return;
+    if(!mine||moved||held||!d.reset) return;
     var now=Date.now();
     if(now-lastTap<300){ lastTap=0; if(d.k==='vol'){ volToggle(); } else { state.master[d.k]=(d.def||0); setMaster(); } paint(); } else lastTap=now;
   }); zone.addEventListener('pointercancel',rel);
@@ -1024,7 +1033,7 @@ function slider(d){
 }
 function buildMaster(){
   var m=document.getElementById('mscr');
-  [{k:'pitch',lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF,ref:VOL_REF}]
+  [{k:'pitch',canOff:true,lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',canOff:true,lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',canOff:true,lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',canOff:true,lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',canOff:true,lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',canOff:true,lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF}]
     .forEach(function(d){ m.appendChild(slider(d)); });
 }
 function openMenu(){
@@ -1050,8 +1059,18 @@ function openGeneral(){
     function showH(){ h.innerHTML='<span>Hi-Hat</span><span>'+(state.hhCut?'Cortar':'Libre')+'</span>'; }
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
     showH(); c.appendChild(h);
+    var bl=document.createElement('button'); bl.className='item';
+    function showB(){ bl.innerHTML='<span>Difuminado</span><span>'+(state.blur?'Activado':'Desactivado')+'</span>'; }
+    bl.addEventListener('click',function(){ state.blur=!state.blur; paintLook(); showB(); });
+    showB(); c.appendChild(bl);
+    var dm=document.createElement('button'); dm.className='item';
+    function showD(){ dm.innerHTML='<span>Filas Atenuadas</span><span>'+Math.round(DIM_OPTS[state.dimOp]*100)+'%</span>'; }
+    dm.addEventListener('click',function(){ state.dimOp=(state.dimOp+1)%DIM_OPTS.length; paintLook(); showD(); });
+    showD(); c.appendChild(dm);
   });
 }
+/* aspecto que se elige en General: difuminado al mantener un step y atenuado de las filas */
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.style.setProperty('--dim-op',DIM_OPTS[state.dimOp]); }
 var clip=null;
 function barCopy(){ var o=[]; for(var t=0;t<NT;t++) o.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++) state.pat[t][state.bar*N+i]=0; }
@@ -1341,7 +1360,7 @@ document.addEventListener('pointerup',npEnd); document.addEventListener('pointer
 document.getElementById('menu').addEventListener('pointerdown',function(e){ e.preventDefault(); openMenu(); });
 document.getElementById('undo').addEventListener('pointerdown',function(e){ e.preventDefault(); undo(); });
 document.getElementById('redo').addEventListener('pointerdown',function(e){ e.preventDefault(); redo(); });
-function paintFx(){ document.getElementById('fxp').classList.toggle('off',!state.fxOn); document.body.classList.toggle('fxoff',!state.fxOn); }
+function paintFx(){ document.getElementById('fxp').classList.toggle('off',!state.fxOn); document.body.classList.toggle('fxoff',!state.fxOn); paintMaster(); }
 document.getElementById('fxp').addEventListener('pointerdown',function(e){ e.preventDefault(); fxToggle(); });
 var bp=null;
 function barTap(k){ setBar(k); }
@@ -1376,7 +1395,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_07';
+var HOME_VER='v.20261226_08';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
@@ -1430,7 +1449,7 @@ function showHome(){
   else state.screen='home';
   document.body.classList.add('home'); hl.scrollTop=0;
 }
-function appInit(){ build(); buildMaster(); paintFx(); paintNav(); paintAll(); paintTempo(); paintVel(); paintPlay(); paintUndo(); paintBars(); layout(); setTimeout(layout,120); }
+function appInit(){ paintLook(); build(); buildMaster(); paintFx(); paintNav(); paintAll(); paintTempo(); paintVel(); paintPlay(); paintUndo(); paintBars(); layout(); setTimeout(layout,120); }
 function hideHome(){
   homePlaySet(-1); homeMenuClose();
   document.body.classList.remove('home');
