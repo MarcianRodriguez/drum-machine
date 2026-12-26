@@ -115,7 +115,9 @@ body:not(.legacy-grid) .step:first-child{margin-left:0}
 .step.now{filter:brightness(.85)}
 .steps{flex:1;display:flex;touch-action:none}
 .steps.ghost{position:absolute;left:4px;right:4px;top:4px;bottom:4px;pointer-events:none}
-.step{flex:1;margin-left:4px;border-radius:3px;background-color:var(--g-dark)}
+.step{flex:1;position:relative;margin-left:4px;border-radius:3px;background-color:var(--g-dark)}
+/* step subdividido: marca x2 / x4 gris suave al centro (tambien en la copia flotante) */
+.step[data-sub]::after,.fl[data-sub]::after{content:'\00d7' attr(data-sub);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:rgba(27,27,27,.45)}
 .step:nth-child(4n+1){margin-left:10px}
 .step:first-child{margin-left:0}
 .step.g1,.step.g3{background-color:var(--g-light)}
@@ -246,15 +248,17 @@ body.home #app{display:none}
 var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, STEP_HOLD_MS=350, DBL_MS=300, VOL0=90;   /* mantener un boton = 400 ms; mantener un step con golpe = 350 ms (propio, no es un boton); doble toque = 300 ms; volumen inicial */
+var SUBS=[1,2,4];   /* subdivision de un step: cantidad de golpes (1, fusas x2, semifusas x4) */
 var SLIDE_PX=35, STEP_DRAG_PX=35, REP_MS=160, AXIS_PX=10;   /* px por paso al deslizar: SLIDE_PX en las ventanas, STEP_DRAG_PX al mantener y arrastrar sobre un step; flecha mantenida: un paso cada 160 ms */
-var DIM_OPTS=[0.4,0.3,0.2], DIM_DEFAULT=0.3;   /* atenuado de las filas (mute / fuera de solo): se elige en General; state.dimOp es el indice */
+var DIM_OPTS=[0.4,0.3], DIM_DEFAULT=0.3;   /* atenuado de las filas (mute / fuera de solo): se elige en General; state.dimOp es el indice */
 var N=16, NS=32;
 var state={
-  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, cutHit:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false, dimOp:DIM_OPTS.indexOf(DIM_DEFAULT),
   pat:[]
 };
-for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);}
+state.sub=[];
+for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.sub.push(new Array(NS).fill(1));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);}
 [0,4,8,12].forEach(function(i){state.pat[0][i]=100});
 [4,12].forEach(function(i){state.pat[1][i]=100});
 [0,2,4,6,8,10,12,14].forEach(function(i){state.pat[2][i]=(i%4===0)?100:60});
@@ -497,20 +501,17 @@ function filt(type,f,q){
   var x=ctx.createBiquadFilter(); x.type=type; x.frequency.value=f; if(q) x.Q.value=q; return x;
 }
 function cap(f){ return Math.min(f*pitchR,18000); }
-var lastBd=null;
 function bdDur(l){ if(l<=90) return 0.2*Math.pow(15,l/90); if(l<=95) return 3*Math.pow(4/3,(l-90)/5); return 4*Math.pow(1.5,(l-95)/5); }
 var voices=[
   function bd(t,v,out){
     var P=state.snd[0], fEnd=45*Math.pow(2,(P.pitch-50)/50), sweep=0.12*Math.pow(4,(P.caida-50)/50), dur=bdDur(P.largo);
-    if(lastBd&&lastBd.t<t){ lastBd.cut.gain.setValueAtTime(1,t); lastBd.cut.gain.linearRampToValueAtTime(0,t+0.01); }
-    var cut=ctx.createGain(); cut.connect(out); lastBd={cut:cut,t:t};
     var o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine';
     o.frequency.setValueAtTime(160*pitchR,t); o.frequency.exponentialRampToValueAtTime(fEnd*pitchR,t+sweep);
     var pk=Math.max(v,0.0002);
     g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(pk,t+0.003);
     g.gain.exponentialRampToValueAtTime(pk*0.0316,t+dur-0.05); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    o.connect(g); g.connect(cut); o.start(t); o.stop(t+dur+0.05);
-    if(P.golpe>0){ var n=noise(t,0.015), lp=filt('lowpass',cap(3500)), gc=ctx.createGain(); env(gc,t,v*0.9*P.golpe/100,0.012); n.connect(lp); lp.connect(gc); gc.connect(cut); }
+    o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+0.05);
+    if(P.golpe>0){ var n=noise(t,0.015), lp=filt('lowpass',cap(3500)), gc=ctx.createGain(); env(gc,t,v*0.9*P.golpe/100,0.012); n.connect(lp); lp.connect(gc); gc.connect(out); }
   },
   function sd(t,v,out){
     var n=noise(t,0.2), hp=filt('highpass',cap(1200)), g=ctx.createGain();
@@ -524,9 +525,8 @@ var voices=[
     env(g,t,v*0.5,0.06); n.connect(hp); hp.connect(g); g.connect(out);
   },
   function oh(t,v,out){
-    var n=noise(t,0.5), hp=filt('highpass',cap(7000)), g=ctx.createGain(), k=ctx.createGain();
-    env(g,t,v*0.5,0.5); n.connect(hp); hp.connect(g); g.connect(k); k.connect(out);
-    ohRefs.push({k:k,t0:t}); if(ohRefs.length>12) ohRefs.shift();
+    var n=noise(t,0.5), hp=filt('highpass',cap(7000)), g=ctx.createGain();
+    env(g,t,v*0.5,0.5); n.connect(hp); hp.connect(g); g.connect(out);
   },
   function cp(t,v,out){
     var n=noise(t,0.25), bp=filt('bandpass',cap(1400),1.2), g=ctx.createGain();
@@ -559,13 +559,20 @@ var voices=[
     env(g,t,v*0.9,0.35); o.connect(g); g.connect(out); o.start(t); o.stop(t+0.4);
   }
 ];
-var ohRefs=[];
+/* cada golpe sale por su propia compuerta: cortar un sonido es cerrarla con una bajada corta (CUT_S) y asi no hace clic */
+var CUT_S=0.008, HITS_MAX=16, hits=[];
+for(var ht=0;ht<NT;ht++) hits.push([]);
+function chokeHits(t,time){
+  var L=hits[t];
+  for(var q=0;q<L.length;q++){ var r=L[q]; if(!r.cut&&r.t0<=time){ r.cut=true; r.k.gain.setValueAtTime(1,time); r.k.gain.linearRampToValueAtTime(0,time+CUT_S); } }
+}
 function play(t,time,vel){
   if(!ctx) return;
-  if(t===2&&state.hhCut&&audible(2)){   /* hi-hat cerrado corta al abierto (rampa de 8 ms) */
-    for(var q=0;q<ohRefs.length;q++){ var r=ohRefs[q]; if(time>=r.t0&&time<r.t0+0.55&&!r.cut){ r.cut=true; r.k.gain.setValueAtTime(1,time); r.k.gain.linearRampToValueAtTime(0,time+0.008); } }
-  }
-  voices[t](time,velGain(vel),tr[t].out);
+  if(state.cutHit) chokeHits(t,time);                      /* Golpe = Cortar: cada golpe corta la cola del anterior del mismo sonido */
+  if(t===2&&state.hhCut&&audible(2)) chokeHits(3,time);    /* Hi-Hat = Cortar: el cerrado corta al abierto */
+  var k=ctx.createGain(); k.connect(tr[t].out);
+  hits[t].push({k:k,t0:time,cut:false}); if(hits[t].length>HITS_MAX) hits[t].shift();
+  voices[t](time,velGain(vel),k);
 }
 function preview(t,vel){ initAudio(); if(ctx) play(t,ctx.currentTime+0.01,vel||100); }
 
@@ -579,7 +586,7 @@ function scheduleStep(){
   var d=stepDur();
   var shift=(stepIdx%2===1)?(state.swing/100)*d/3:0;
   var when=nextTime+shift;
-  for(var t=0;t<NT;t++){ var v=state.pat[t][stepIdx]; if(v>0){ play(t,when,v); } }
+  for(var t=0;t<NT;t++){ var v=state.pat[t][stepIdx]; if(v>0){ var n=state.sub[t][stepIdx]; for(var k=0;k<n;k++) play(t,when+k*d/n,v); } }   /* un step subdividido toca n golpes iguales repartidos en su duracion */
   queue.push({step:stepIdx,time:when});
   nextTime+=d; stepIdx=(stepIdx+1)%NS;
 }
@@ -640,7 +647,7 @@ function dragBegin(){
     for(var i=0;i<N;i++){
       var st=document.createElement('div'); st.className='step g'+Math.floor(i/4);
       var v=state.pat[t][nb*N+i];
-      if(v>0){ var a=(0.15+0.85*v/100).toFixed(3); st.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))'; }
+      if(v>0){ var a=(0.15+0.85*v/100).toFixed(3); st.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))'; setSubMark(st,state.sub[t][nb*N+i]); }
       ghost.appendChild(st);
     }
     ghost.style.transform='translateX('+(drag.sign*drag.P)+'px)';
@@ -864,13 +871,15 @@ function build(){
     buildMixArea(t,sw); row.appendChild(l); row.appendChild(sw); rowsEl.appendChild(row); rowEls[t]=row;
   }
 }
+function setSubMark(el,n){ if(n>1) el.dataset.sub=n; else delete el.dataset.sub; }   /* la marca x2 / x4 sale del atributo (CSS) */
 function paintStep(t,i){
   var v=state.pat[t][gi(i)], s=stepEls[t][i];
   if(v>0){
     var a=(0.15+0.85*v/100).toFixed(3);
     s.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))';
   } else s.style.backgroundImage='none';
-  if(g&&g.fl&&g.t===t&&g.i===i) g.fl.style.backgroundImage=s.style.backgroundImage;
+  setSubMark(s,v>0?state.sub[t][gi(i)]:1);
+  if(g&&g.fl&&g.t===t&&g.i===i){ g.fl.style.backgroundImage=s.style.backgroundImage; setSubMark(g.fl,state.sub[t][gi(i)]); }
   if(s.classList.contains('now')) s.classList.toggle('hit',v>0);
 }
 function paintMix(t){
@@ -1069,6 +1078,10 @@ function openGeneral(){
     function showH(){ h.innerHTML='<span>Hi-Hat</span><span>'+(state.hhCut?'Cortar':'Libre')+'</span>'; }
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
     showH(); c.appendChild(h);
+    var gl=document.createElement('button'); gl.className='item';
+    function showG(){ gl.innerHTML='<span>Golpe</span><span>'+(state.cutHit?'Cortar':'Libre')+'</span>'; }
+    gl.addEventListener('click',function(){ state.cutHit=!state.cutHit; showG(); });
+    showG(); c.appendChild(gl);
     var bl=document.createElement('button'); bl.className='item';
     function showB(){ bl.innerHTML='<span>Difuminado</span><span>'+(state.blur?'Activado':'Desactivado')+'</span>'; }
     bl.addEventListener('click',function(){ state.blur=!state.blur; paintLook(); showB(); });
@@ -1082,14 +1095,14 @@ function openGeneral(){
 /* aspecto que se elige en General: difuminado al mantener un step y atenuado de las filas */
 function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.style.setProperty('--dim-op',DIM_OPTS[state.dimOp]); }
 var clip=null;
-function barCopy(){ var o=[]; for(var t=0;t<NT;t++) o.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); return o; }
-function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++) state.pat[t][state.bar*N+i]=0; }
+function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
+function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
 function openPatron(){
   openWindow(function(c){
     function item(txt,off,fn){ var b=document.createElement('button'); b.className='item'+(off?' off':''); b.innerHTML='<span>'+txt+'</span>'; if(off) b.disabled=true; else b.addEventListener('click',function(){ fn(); closeWindow(); }); c.appendChild(b); }
     item('Copiar',false,function(){ clip=barCopy(); });
     item('Cortar',false,function(){ clip=barCopy(); snap(); barClear(); paintAll(); });
-    item('Pegar',!clip,function(){ snap(); for(var t=0;t<NT;t++) for(var i=0;i<N;i++) state.pat[t][state.bar*N+i]=clip[t][i]; paintAll(); });
+    item('Pegar',!clip,function(){ snap(); for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=clip.pat[t][i]; state.sub[t][state.bar*N+i]=clip.sub[t][i]; } paintAll(); });
     item('Borrar',false,function(){ snap(); barClear(); paintAll(); });
   });
 }
@@ -1097,9 +1110,12 @@ function openPatron(){
 var hist=[], histRe=[];
 function paintUndo(){ document.getElementById('undo').disabled=hist.length===0; document.getElementById('redo').disabled=histRe.length===0; }
 function pushHist(str){ hist.push(str); if(hist.length>30) hist.shift(); histRe=[]; paintUndo(); }
-function snap(){ pushHist(JSON.stringify(state.pat)); }
-function undo(){ if(!hist.length) return; histRe.push(JSON.stringify(state.pat)); if(histRe.length>30) histRe.shift(); state.pat=JSON.parse(hist.pop()); paintAll(); paintUndo(); }
-function redo(){ if(!histRe.length) return; hist.push(JSON.stringify(state.pat)); if(hist.length>30) hist.shift(); state.pat=JSON.parse(histRe.pop()); paintAll(); paintUndo(); }
+/* el estado que se deshace es el patron y su subdivision */
+function snapState(){ return JSON.stringify({pat:state.pat,sub:state.sub}); }
+function restoreState(str){ var o=JSON.parse(str); state.pat=o.pat; state.sub=o.sub; }
+function snap(){ pushHist(snapState()); }
+function undo(){ if(!hist.length) return; histRe.push(snapState()); if(histRe.length>30) histRe.shift(); restoreState(hist.pop()); paintAll(); paintUndo(); }
+function redo(){ if(!histRe.length) return; hist.push(snapState()); if(hist.length>30) hist.shift(); restoreState(histRe.pop()); paintAll(); paintUndo(); }
 
 /* ---------- gestures on the grid ---------- */
 var g=null;
@@ -1118,7 +1134,7 @@ function liftStart(){
   var me=g; f.animate([{transform:'scale(1)'},{transform:'scale('+HOLD_SCALE+')'}],{delay:EARLY_MS,duration:RISE_MS,fill:'both'}).onfinish=function(){ if(g===me) holdOn(); };
 }
 function holdOn(){
-  g.armed=true; g.before=JSON.stringify(state.pat); g.ay=g.ly; g.base=state.pat[g.t][gi(g.i)];
+  g.armed=true; g.before=snapState(); g.ax=g.lx; g.ay=g.ly; g.axis=null; g.base=state.pat[g.t][gi(g.i)]; g.baseSub=SUBS.indexOf(state.sub[g.t][gi(g.i)]);
   if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} }
 }
 /* cancelar o soltar: la copia, el atenuado y el difuminado vuelven juntos, con el mismo tiempo, desde donde estaban */
@@ -1148,16 +1164,16 @@ function applyRange(x){
   if(g.applied&&!on) g.over=true;                      /* volvio al punto de apoyo: se deshace todo el movimiento y el gesto termina */
   if(on){ g.applied=true; lo=Math.min(cur,si); hi=Math.max(cur,si); }
   for(var q=0;q<N;q++){
-    var want=g.orig[q];
+    var want=g.orig[q], sub=g.origSub[q];
     if(q>=lo&&q<=hi){
-      if(g.dir==='paint'){ if(want===0) want=state.vel; } else want=0;
+      if(g.dir==='paint'){ if(want===0) want=state.vel; } else { want=0; sub=1; }
     }
-    if(state.pat[g.t][gi(q)]!==want){ state.pat[g.t][gi(q)]=want; paintStep(g.t,q); }
+    if(state.pat[g.t][gi(q)]!==want||state.sub[g.t][gi(q)]!==sub){ state.pat[g.t][gi(q)]=want; state.sub[g.t][gi(q)]=sub; paintStep(g.t,q); }
   }
 }
 function hzStart(){
-  g.before=JSON.stringify(state.pat); g.hz=true; g.si=g.i; g.orig=[];
-  for(var q=0;q<N;q++) g.orig.push(state.pat[g.t][gi(q)]);
+  g.before=snapState(); g.hz=true; g.si=g.i; g.orig=[]; g.origSub=[];
+  for(var q=0;q<N;q++){ g.orig.push(state.pat[g.t][gi(q)]); g.origSub.push(state.sub[g.t][gi(q)]); }
   g.dir=g.orig[g.i]>0?'erase':'paint';
 }
 function endGesture(e){
@@ -1169,10 +1185,10 @@ function endGesture(e){
     if(hh&&hh.length>1){ var dtt=hh[hh.length-1].t-hh[0].t; if(dtt>0) vv=(hh[hh.length-1].x-hh[0].x)/dtt; }
     dragEnd(e.type==='pointerup',vv);
   }
-  if(g.before!==null&&JSON.stringify(state.pat)!==g.before) pushHist(g.before);   /* el paso de deshacer se guarda al terminar y solo si algo cambio */
+  if(g.before!==null&&snapState()!==g.before) pushHist(g.before);   /* el paso de deshacer se guarda al terminar y solo si algo cambio */
   if(tap){
     var t=g.t,i=g.i; snap();
-    state.pat[t][gi(i)]=state.pat[t][gi(i)]>0?0:state.vel;
+    state.pat[t][gi(i)]=state.pat[t][gi(i)]>0?0:state.vel; state.sub[t][gi(i)]=1;
     paintStep(t,i);
   }
   g=null;
@@ -1184,7 +1200,7 @@ rowsEl.addEventListener('pointerdown',function(e){
   if(g||slideAnims.length||state.screen!=='step') return;      /* otro dedo o animacion: se ignora */
   initAudio();
   var t=+s.dataset.t, i=+s.dataset.i;
-  g={pid:e.pointerId,t0:Date.now(),t:t,i:i,x:e.clientX,y:e.clientY,ly:e.clientY,ay:0,armed:false,moved:false,applied:false,over:false,before:null,base:0,fl:null};
+  g={pid:e.pointerId,t0:Date.now(),t:t,i:i,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,ax:0,ay:0,axis:null,baseSub:0,armed:false,moved:false,applied:false,over:false,before:null,base:0,fl:null};
   if(state.pat[t][gi(i)]>0) liftStart();   /* un step vacio solo se toca: no tiene mantener, ni reloj ni animacion */
 });
 document.addEventListener('pointermove',function(e){
@@ -1201,12 +1217,21 @@ document.addEventListener('pointermove',function(e){
       while(g.hist.length>2&&nw-g.hist[0].t>100) g.hist.shift();
       dragMove(e.clientX-g.x-g.dOff);
     }
-    g.ly=e.clientY; return;
+    g.lx=e.clientX; g.ly=e.clientY; return;
   }
-  /* step tomado: el toque ya no pinta ni borra; solo cambia el velocity en vertical (el horizontal queda libre para subdividir) */
-  var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/STEP_DRAG_PX))/10)*10));
-  if(v!==state.pat[g.t][gi(g.i)]){ state.pat[g.t][gi(g.i)]=v; paintStep(g.t,g.i); }
-  showStepVel(state.pat[g.t][gi(g.i)]);
+  /* step tomado: el toque ya no pinta ni borra. Los primeros AXIS_PX fijan el eje y no cambia hasta soltar:
+     vertical = velocity (arriba sube), horizontal = subdivision (izquierda divide, derecha vuelve), un nivel cada STEP_DRAG_PX */
+  var dx=e.clientX-g.ax, dy=e.clientY-g.ay;
+  if(!g.axis){ if(Math.hypot(dx,dy)<AXIS_PX) return; g.axis=Math.abs(dx)>Math.abs(dy)?'h':'v'; }
+  var gv=g.t, gs=gi(g.i);
+  if(g.axis==='v'){
+    var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/STEP_DRAG_PX))/10)*10));
+    if(v!==state.pat[gv][gs]){ state.pat[gv][gs]=v; paintStep(gv,g.i); }
+  } else {
+    var n=SUBS[Math.min(SUBS.length-1,Math.max(0,g.baseSub+Math.round((g.ax-e.clientX)/STEP_DRAG_PX)))];
+    if(n!==state.sub[gv][gs]){ state.sub[gv][gs]=n; paintStep(gv,g.i); }
+  }
+  showStepVel(state.pat[gv][gs]);
 });
 document.addEventListener('pointerup',endGesture);
 document.addEventListener('pointercancel',endGesture);
@@ -1214,6 +1239,9 @@ document.addEventListener('pointercancel',endGesture);
   document.addEventListener(ev,function(){ if(!ctx) initAudio(); else if(ctx.state!=='running') ctx.resume(); },true);
 });
 document.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+/* nada se selecciona nunca: se frena el inicio de la seleccion y, si el navegador igual arma una, se borra */
+document.addEventListener('selectstart',function(e){ e.preventDefault(); });
+document.addEventListener('selectionchange',function(){ var sl=getSelection(); if(sl&&!sl.isCollapsed) sl.removeAllRanges(); });
 
 /* ---------- buttons ---------- */
 function toggleMute(t){ state.mute[t]=!state.mute[t]; if(state.mute[t]) state.solo[t]=false; refreshMix(); }
@@ -1401,7 +1429,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_09';
+var HOME_VER='v.20261226_10';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
