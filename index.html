@@ -125,7 +125,9 @@ body:not(.legacy-grid) .step:first-child{margin-left:0}
 body.holding .step:not(.lifted),body.holding #top>*:not(#vel),body.holding .row .l{opacity:var(--hold-dim)}
 body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.holding.blur .row .l{filter:blur(var(--hold-blur))}
 .fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;transform-origin:50% 50%}
-#vel.vstep b,#vel.vstep .lab{color:#E8532B}
+#vel .vstack{display:grid}
+#vel .vstack>b{grid-area:1/1}   /* dos numeros apilados: el general y el del step tomado (naranja, escondido hasta que termina la subida) */
+#velS{color:#E8532B;opacity:0}
 .row.dim .nm,.row.dim .steps,.row.dim .mixarea{opacity:var(--dim-op)}
 .ms{font-size:16px;font-weight:700}
 .mixarea{display:none;position:absolute;left:calc(-2*var(--cw,41.33px) - 4px);right:4px;top:4px;bottom:4px}
@@ -156,7 +158,7 @@ body.home #app{display:none}
 #hstar.on path{fill:#E8532B;stroke:#E8532B}
 #hl{position:absolute;left:0;right:0;bottom:0;top:calc(var(--pt) + var(--hrh) + 12px);overflow-y:auto;overflow-x:hidden;touch-action:pan-y;padding:6px 0 14px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 #hl::-webkit-scrollbar{display:none}
-.hr{display:grid;grid-template-columns:var(--pl) var(--hcw) 4px calc(8*(var(--hcw) + 4px)) 1fr auto var(--pr);align-items:baseline;align-content:center;height:var(--hrh);margin-bottom:6px;white-space:nowrap}
+.hr{display:grid;grid-template-columns:var(--pl) var(--hcw) calc(var(--hcw) + 8px) calc(7*(var(--hcw) + 4px)) 1fr auto var(--pr);align-items:baseline;align-content:center;height:var(--hrh);margin-bottom:6px;white-space:nowrap}
 .hr .hn{grid-column:2;text-align:right;font-variant-numeric:tabular-nums;color:#B8B3AA}
 .hr .hm{grid-column:4;overflow:hidden;text-overflow:ellipsis}
 .hr .hp{grid-column:5;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -213,7 +215,7 @@ body.home #app{display:none}
     <button id="nMaster" class="btn nav" aria-label="Pantalla FX"></button>
     <button id="tempo" class="btn" aria-label="Tempo"><span class="lab">BPM</span><b id="bpmv">120</b></button>
     <button id="sw" class="btn" aria-label="Swing"><span class="lab">SWING</span><b id="swv">0</b></button>
-    <button id="vel" class="btn" aria-label="Velocity de pintado"><span class="lab">VEL</span><b id="velv">100</b></button>
+    <button id="vel" class="btn" aria-label="Velocity de pintado"><span class="lab">VEL</span><span class="vstack"><b id="velv">100</b><b id="velS"></b></span></button>
     <button id="b1" class="btn bb" aria-label="Compás 1"><span class="lab">&nbsp;</span><b>1</b></button>
     <button id="b2" class="btn bb" aria-label="Compás 2"><span class="lab">&nbsp;</span><b>2</b></button>
     <button id="b3" class="btn bb fut" aria-label="Compás 3 (reservado)" tabindex="-1"><span class="lab">&nbsp;</span><b>3</b></button>
@@ -245,11 +247,11 @@ var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, STEP_HOLD_MS=350, DBL_MS=300, VOL0=90;   /* mantener un boton = 400 ms; mantener un step con golpe = 350 ms (propio, no es un boton); doble toque = 300 ms; volumen inicial */
 var SLIDE_PX=35, STEP_DRAG_PX=35, REP_MS=160, AXIS_PX=10;   /* px por paso al deslizar: SLIDE_PX en las ventanas, STEP_DRAG_PX al mantener y arrastrar sobre un step; flecha mantenida: un paso cada 160 ms */
-var DIM_OPTS=[0.3,0.2];   /* atenuado de las filas (mute / fuera de solo): se elige en General; state.dimOp es el indice */
+var DIM_OPTS=[0.4,0.3,0.2], DIM_DEFAULT=0.3;   /* atenuado de las filas (mute / fuera de solo): se elige en General; state.dimOp es el indice */
 var N=16, NS=32;
 var state={
   editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false, dimOp:0,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false, dimOp:DIM_OPTS.indexOf(DIM_DEFAULT),
   pat:[]
 };
 for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);}
@@ -883,8 +885,16 @@ function paintMix(t){
 function refreshMix(){ for(var t=0;t<NT;t++){ applyMix(t); paintMix(t); } }
 function paintAll(){ for(var t=0;t<NT;t++){ for(var i=0;i<N;i++) paintStep(t,i); paintMix(t); } }
 function paintVel(){ document.getElementById('velv').textContent=state.vel; }
-function showStepVel(v){ document.getElementById('velv').textContent=v; document.getElementById('vel').classList.add('vstep'); }
-function hideStepVel(){ document.getElementById('vel').classList.remove('vstep'); paintVel(); }
+/* VEL al mantener un step: se arma al apoyar el dedo, en el mismo reloj que la subida (mismo STEP_HOLD_MS); el navegador lo cambia en el mismo cuadro en que termina el step */
+var velAn=[], VEL_FLIP=0.98;   /* el cambio del VEL ocupa el 2% final de la subida (unos 5 ms): igual de rapido que un salto, pero sin quedar un cuadro tarde */
+function armStepVel(v){
+  var vs=document.getElementById('velS'), vg=document.getElementById('velv'), lab=document.querySelector('#vel .lab'), o={delay:EARLY_MS,duration:RISE_MS,fill:'both'}, cl=getComputedStyle(lab).color;
+  function kf(p,q){ return [p,p,q].map(function(x,i){ var r={offset:i<2?i*VEL_FLIP:1}; for(var k in x) r[k]=x[k]; return r; }); }   /* quieto hasta el final de la subida y cambia en el tramo final, con el mismo reloj que el step */
+  vs.textContent=v;
+  velAn=[vs.animate(kf({opacity:0},{opacity:1}),o), vg.animate(kf({opacity:1},{opacity:0}),o), lab.animate(kf({color:cl},{color:'#E8532B'}),o)];
+}
+function showStepVel(v){ document.getElementById('velS').textContent=v; }
+function hideStepVel(){ velAn.forEach(function(a){ a.cancel(); }); velAn=[]; }
 function paintTempo(){ document.getElementById('bpmv').textContent=state.bpm; }
 function paintSwing(){ document.getElementById('swv').textContent=state.swing; }
 
@@ -1096,7 +1106,7 @@ var g=null;
 /* step tomado: se levanta una copia flotante (fuera de la grilla, no se recorta en los bordes) y el resto de los steps se atenua */
 /* Mantener un step con golpe: UN solo reloj. Al apoyar el dedo se arma todo junto: la copia flotante, el atenuado y el difuminado
    esperan EARLY_MS y despues suben durante RISE_MS (= STEP_HOLD_MS - EARLY_MS), asi que terminan exactamente a los STEP_HOLD_MS.
-   El step queda tomado (VEL y vibracion) en el mismo cuadro en que termina esa animacion. No hay temporizadores aparte que se puedan desfasar. */
+   El VEL tambien se arma al apoyar el dedo y cambia en ese mismo reloj. No hay temporizadores ni codigo aparte que se puedan desfasar. */
 var HOLD_SCALE=1.2, EARLY_MS=100, BACK_MS=120, RISE_MS=STEP_HOLD_MS-EARLY_MS;
 function liftStart(){
   var s=stepEls[g.t][g.i], r=s.getBoundingClientRect(), cs=getComputedStyle(s), f=document.createElement('div'), b=document.body;
@@ -1104,19 +1114,16 @@ function liftStart(){
   f.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;background-color:'+cs.backgroundColor+';background-image:'+s.style.backgroundImage;
   b.appendChild(f); g.fl=f; s.classList.add('lifted');
   b.style.setProperty('--hold-delay',EARLY_MS+'ms'); b.style.setProperty('--hold-ms',RISE_MS+'ms'); b.classList.add('holding');
-  var me=g, an=f.animate([{transform:'scale(1)'},{transform:'scale('+HOLD_SCALE+')'}],{delay:EARLY_MS,duration:RISE_MS,fill:'both'});
-  (function watch(){   /* se mira el reloj de la propia animacion en cada cuadro, antes de dibujarlo: VEL cambia en el mismo cuadro en que la copia llega al tamano final */
-    if(g!==me||me.fl!==f) return;
-    if(an.currentTime>=EARLY_MS+RISE_MS) holdOn(); else requestAnimationFrame(watch);
-  })();
+  armStepVel(state.pat[g.t][gi(g.i)]);
+  var me=g; f.animate([{transform:'scale(1)'},{transform:'scale('+HOLD_SCALE+')'}],{delay:EARLY_MS,duration:RISE_MS,fill:'both'}).onfinish=function(){ if(g===me) holdOn(); };
 }
 function holdOn(){
   g.armed=true; g.before=JSON.stringify(state.pat); g.ay=g.ly; g.base=state.pat[g.t][gi(g.i)];
-  showStepVel(g.base);
   if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} }
 }
 /* cancelar o soltar: la copia, el atenuado y el difuminado vuelven juntos, con el mismo tiempo, desde donde estaban */
-function flDown(){
+function holdOff(){
+  hideStepVel();
   var f=g.fl; if(!f) return; g.fl=null;
   var b=document.body, st=stepEls[g.t][g.i], sc=new DOMMatrix(getComputedStyle(f).transform).a, back=Math.max(40,BACK_MS*(sc-1)/(HOLD_SCALE-1)), old=f.getAnimations();
   function done(){ if(f.parentNode) f.parentNode.removeChild(f); st.classList.remove('lifted'); }
@@ -1156,13 +1163,12 @@ function hzStart(){
 function endGesture(e){
   if(!g||e.pointerId!==g.pid) return;
   var tap=e.type==='pointerup'&&!g.armed&&!g.moved;   /* primero se decide que fue el gesto; despues se actua */
-  flDown();
+  holdOff();
   if(g.drag){
     var hh=g.hist, vv=0;
     if(hh&&hh.length>1){ var dtt=hh[hh.length-1].t-hh[0].t; if(dtt>0) vv=(hh[hh.length-1].x-hh[0].x)/dtt; }
     dragEnd(e.type==='pointerup',vv);
   }
-  hideStepVel();
   if(g.before!==null&&JSON.stringify(state.pat)!==g.before) pushHist(g.before);   /* el paso de deshacer se guarda al terminar y solo si algo cambio */
   if(tap){
     var t=g.t,i=g.i; snap();
@@ -1186,7 +1192,7 @@ document.addEventListener('pointermove',function(e){
   if(!g.armed){
     var dx0=e.clientX-g.x, dy0=e.clientY-g.y;
     if(!g.moved&&Math.hypot(dx0,dy0)>AXIS_PX){
-      g.moved=true; flDown();
+      g.moved=true; holdOff();
       if(Math.abs(dx0)<Math.abs(dy0)) startVScroll(e.pointerId,e.clientY); else hzStart();   /* los primeros pixeles fijan el eje: vertical = scroll, horizontal = pintar/borrar en esta fila */
     }
     if(g.hz){ applyRange(e.clientX); return; }
@@ -1395,7 +1401,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_08';
+var HOME_VER='v.20261226_09';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
@@ -1425,7 +1431,7 @@ hscrim.addEventListener('pointerdown',function(e){ e.preventDefault(); homeMenuC
 hl.addEventListener('pointerdown',function(e){
   var r=e.target.closest('.hr'); if(!r) return;
   if(hg) clearTimeout(hg.timer);   /* un gesto que quedo colgado (sin soltar ni cancelar) no bloquea el siguiente */
-  hg={pid:e.pointerId,i:+r.dataset.i,x:e.clientX,y:e.clientY,moved:false,long:false,timer:null};
+  hg={pid:e.pointerId,i:+r.dataset.i,x:e.clientX,y:e.clientY,moved:false,long:false,timer:null,num:e.clientX<r.querySelector('.hm').getBoundingClientRect().left};   /* num: el toque cayo en el numero (vista previa); en el resto de la fila es abrir */
   hg.timer=setTimeout(function(){ if(!hg||hg.moved) return; hg.long=true; homeMenuOpen(hg.i); },HOLD_MS);
 });
 hl.addEventListener('pointermove',function(e){
@@ -1436,7 +1442,7 @@ function homeEnd(e){
   if(!hg||e.pointerId!==hg.pid) return;
   clearTimeout(hg.timer);
   if(hg.long) setTimeout(function(){ hmReady=true; },400);
-  if(e.type==='pointerup'&&!hg.moved&&!hg.long) homePlaySet(homePlay===hg.i?-1:hg.i);   /* toque al soltar = simula reproducir / parar */
+  if(e.type==='pointerup'&&!hg.moved&&!hg.long&&hg.num) homePlaySet(homePlay===hg.i?-1:hg.i);   /* toque al soltar sobre el numero = reproducir / parar la vista previa; el resto de la fila es abrir, todavia sin accion */
   hg=null;
 }
 hl.addEventListener('pointerup',homeEnd); hl.addEventListener('pointercancel',homeEnd);
