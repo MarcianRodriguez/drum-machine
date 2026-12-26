@@ -234,6 +234,7 @@ body.home #app{display:none}
 var NAMES=['BD','SD','HH','OH','CP','TM','RS','TH'];
 var NT=8;
 var HOLD_MS=400, DBL_MS=300, VOL0=90;   /* mantener = 400 ms para todo; doble toque = 300 ms; volumen inicial */
+var SLIDE_PX=40, REP_MS=160;   /* deslizar: 40 px por paso (ventanas y velocity de un step); flecha mantenida: un paso cada 160 ms */
 var N=16, NS=32;
 var state={
   editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
@@ -746,10 +747,10 @@ function paintPlay(){
 var rowsEl=document.getElementById('rows'), stepEls=[], rowEls=[];
 var repT=null, repI=null;
 function stopRepeat(){ clearTimeout(repT); clearInterval(repI); repT=repI=null; }
-function bindRep(btn,fn,fast){
+function bindRep(btn,fn){
   btn.addEventListener('pointerdown',function(e){
     e.preventDefault(); stopRepeat(); fn();
-    repT=setTimeout(function(){ repI=setInterval(fn,fast||80); },420);
+    repT=setTimeout(function(){ repI=setInterval(fn,REP_MS); },420);
   });
   ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ btn.addEventListener(ev,stopRepeat); });
 }
@@ -856,7 +857,7 @@ function stepper(card,o){
     var n=Math.min(o.max,Math.max(o.min,o.get()+dir*o.step));
     if(n!==o.get()){ o.set(n); show(); }
   }
-  function bind(btn,dir){ bindRep(btn,function(){ move(dir); },o.fast); }
+  function bind(btn,dir){ bindRep(btn,function(){ move(dir); }); }
   bind(m,-1); bind(p,1);
   var taps=[], tapUndo=null, swiped=false;
   if(o.tap){   /* tap tempo: promedio de los ultimos 4 toques; pasados 2 s sin tocar, empieza de nuevo. El primer toque solo anota la hora: el destello empieza en el segundo */
@@ -879,8 +880,8 @@ function stepper(card,o){
     var lastV=0;
     mid.addEventListener('pointerup',function(){ if(swiped){ lastV=0; return; } var nw=Date.now(); if(lastV&&nw-lastV<DBL_MS){ lastV=0; if(o.get()!==o.reset){ o.set(o.reset); show(); } } else lastV=nw; });
   }
-  /* deslizar sobre la ventana (tambien apoyando en las flechas): horizontal (derecha sube) o vertical (arriba sube; no en Paneo) cambia de a 'swipe' cada 40 px; si venia de un toque de tap tempo, lo cancela */
-  var sw={own:null,act:false,x0:0,y0:0,base:0,ax:'h',p0:0}, SW_STEP=o.swipe||o.step, SW_PX=40;
+  /* deslizar sobre la ventana (tambien apoyando en las flechas): horizontal (derecha sube) o vertical (arriba sube) cambia de a 'swipe' cada SLIDE_PX; si venia de un toque de tap tempo, lo cancela */
+  var sw={own:null,act:false,x0:0,y0:0,base:0,ax:'h',p0:0}, SW_STEP=o.swipe||o.step;
   card.addEventListener('pointerdown',function(e){
     if(sw.own!==null) return;
     sw.own=e.pointerId; sw.act=false; sw.x0=e.clientX; sw.y0=e.clientY; swiped=false; tapUndo=null;
@@ -890,14 +891,14 @@ function stepper(card,o){
     var dx=e.clientX-sw.x0, dy=e.clientY-sw.y0;
     if(!sw.act){
       if(Math.hypot(dx,dy)<10) return;
-      if(Math.abs(dy)>Math.abs(dx)){ if(o.hOnly){ sw.own=null; return; } sw.ax='v'; } else sw.ax='h';
+      sw.ax=(Math.abs(dy)>Math.abs(dx))?'v':'h';
       sw.act=true; swiped=true; sw.p0=(sw.ax==='v')?e.clientY:e.clientX; sw.base=o.get();
       try{ card.setPointerCapture(e.pointerId); }catch(_){}
       card.classList.remove('tap'); stopRepeat();   /* si venia de una flecha apoyada, se cancela la repeticion: pasa a ser deslizamiento */
       if(tapUndo){ taps=[]; if(o.get()!==tapUndo.bpm){ o.set(tapUndo.bpm); show(); } sw.base=tapUndo.bpm; tapUndo=null; }
       return;
     }
-    var k=Math.round((sw.ax==='v'?(sw.p0-e.clientY):(e.clientX-sw.p0))/SW_PX), t=sw.base;
+    var k=Math.round((sw.ax==='v'?(sw.p0-e.clientY):(e.clientX-sw.p0))/SLIDE_PX), t=sw.base;
     /* el primer paso va al proximo multiplo del paso en la direccion del deslizamiento; luego de a un paso */
     if(k>0) t=(Math.floor(sw.base/SW_STEP)+1)*SW_STEP+(k-1)*SW_STEP;
     else if(k<0) t=(Math.ceil(sw.base/SW_STEP)-1)*SW_STEP+(k+1)*SW_STEP;
@@ -914,13 +915,13 @@ function heading(card,txt){ var h=document.createElement('h3'); h.textContent=tx
 function openPan(t){
   openWindow(function(c){
     heading(c,'PANEO');
-    stepper(c,{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintMix(t)},min:-100,max:100,step:5,fmt:fmtPan,fast:80,reset:0});
+    stepper(c,{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintMix(t)},min:-100,max:100,step:5,fmt:fmtPan,reset:0});
   });
 }
 function openTempo(){
   openWindow(function(c){
     heading(c,'BPM'); c.lastChild.innerHTML='BPM <span style="opacity:.4">TAP</span>';
-    stepper(c,{get:function(){return state.bpm},set:function(n){state.bpm=n;paintTempo()},min:40,max:240,step:1,swipe:5,fmt:String,fast:50,tap:true});
+    stepper(c,{get:function(){return state.bpm},set:function(n){state.bpm=n;paintTempo()},min:40,max:240,step:1,swipe:5,fmt:String,tap:true});
   });
 }
 function openSwing(){
@@ -1106,7 +1107,7 @@ document.addEventListener('pointermove',function(e){
     else { g.mode='none'; }
   }
   if(g.mode==='vel'){
-    var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/12))/10)*10));
+    var v=Math.min(100,Math.max(10,Math.round((g.base+10*Math.round((g.ay-e.clientY)/SLIDE_PX))/10)*10));
     if(v!==state.pat[g.t][gi(g.i)]){ ensureSnap(); state.pat[g.t][gi(g.i)]=v; paintStep(g.t,g.i); }
     showStepVel(state.pat[g.t][gi(g.i)]);
     return;
@@ -1308,7 +1309,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261225_07';
+var HOME_VER='v.20261225_08';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
