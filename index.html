@@ -131,6 +131,8 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 #vel .vstack>b{grid-area:1/1}   /* dos numeros apilados: el general y el del step tomado (naranja, escondido hasta que termina la subida) */
 #velS{color:#E8532B;opacity:0}
 .row.dim .nm,.row.dim .steps,.row.dim .mixarea{opacity:var(--dim-op)}
+/* fila atenuada (mute / fuera de solo): sus steps llenos van en negro, sin importar el velocity, y la atenuacion de la fila los deja en el mismo gris que el nombre y el parlante */
+.row.dim .step.full{background-image:none!important;background-color:var(--ink)}
 .ms{font-size:16px;font-weight:700}
 .mixarea{display:none;position:absolute;left:calc(-2*var(--cw,41.33px) - 4px);right:4px;top:4px;bottom:4px}
 body.scr-mixer .mixarea{display:block}
@@ -647,7 +649,7 @@ function dragBegin(){
     for(var i=0;i<N;i++){
       var st=document.createElement('div'); st.className='step g'+Math.floor(i/4);
       var v=state.pat[t][nb*N+i];
-      if(v>0){ var a=(0.15+0.85*v/100).toFixed(3); st.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))'; setSubMark(st,state.sub[t][nb*N+i]); }
+      if(v>0){ var a=(0.15+0.85*v/100).toFixed(3); st.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))'; setSubMark(st,state.sub[t][nb*N+i]); st.classList.add('full'); }
       ghost.appendChild(st);
     }
     ghost.style.transform='translateX('+(drag.sign*drag.P)+'px)';
@@ -878,6 +880,7 @@ function paintStep(t,i){
     var a=(0.15+0.85*v/100).toFixed(3);
     s.style.backgroundImage='linear-gradient(rgba(232,83,43,'+a+'),rgba(232,83,43,'+a+'))';
   } else s.style.backgroundImage='none';
+  s.classList.toggle('full',v>0);
   setSubMark(s,v>0?state.sub[t][gi(i)]:1);
   if(g&&g.fl&&g.t===t&&g.i===i){ g.fl.style.backgroundImage=s.style.backgroundImage; setSubMark(g.fl,state.sub[t][gi(i)]); }
   if(s.classList.contains('now')) s.classList.toggle('hit',v>0);
@@ -1382,7 +1385,8 @@ document.getElementById('sw').addEventListener('pointerdown',function(e){ e.prev
 document.getElementById('vel').addEventListener('pointerdown',function(e){ e.preventDefault(); initAudio(); openVel(); });
 /* botones de pantalla: actuan al soltar; mantener Efectos prende o apaga los efectos desde cualquier pantalla */
 var np=null;
-function fxToggle(){ initAudio(); state.fxOn=!state.fxOn; setMaster(); paintFx(); if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} } }
+function fxToggle(){ initAudio(); state.fxOn=!state.fxOn; state.fxOff={};   /* el general manda: al cambiarlo, ningun efecto conserva un apagado propio */
+  setMaster(); paintFx(); if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} } }
 function npEnd(e){ if(!np||e.pointerId!==np.pid) return; clearTimeout(np.timer); var o=np; np=null; if(e.type==='pointerup'&&!o.long) o.fn(); }
 [['nStep',function(){ setScreen('step'); },false],['nMix',function(){ initAudio(); setScreen('mixer'); },false],['nMaster',function(){ initAudio(); setScreen('master'); },true]].forEach(function(d){
   document.getElementById(d[0]).addEventListener('pointerdown',function(e){
@@ -1430,7 +1434,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_11';
+var HOME_VER='v.20261226_12';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
