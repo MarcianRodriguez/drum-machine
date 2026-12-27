@@ -35,6 +35,7 @@ button{font:inherit;color:inherit;margin:0;padding:0;cursor:pointer;touch-action
 #top .btn{position:absolute;top:0;height:100%;left:0;width:34px;padding:0;border-color:transparent}
 .lab{font-size:11px;letter-spacing:.1em;color:var(--muted);font-weight:500}
 #top .lab{font-size:9px;letter-spacing:.04em}
+#plab{position:absolute;text-align:center;line-height:1;pointer-events:none}
 #tempo,#sw,#vel,.bb{flex-direction:column;gap:1px;line-height:1.05}
 #tempo b,#sw b,#vel b,.bb b{font-size:20px;font-weight:700}
 .nav{opacity:.4}.nav.on{opacity:1}
@@ -117,7 +118,11 @@ body:not(.legacy-grid) .step:first-child{margin-left:0}
 .steps.ghost{position:absolute;left:4px;right:4px;top:4px;bottom:4px;pointer-events:none}
 .step{flex:1;position:relative;margin-left:4px;border-radius:3px;background-color:var(--g-dark)}
 /* step subdividido: marca x2 / x4 gris suave al centro (tambien en la copia flotante) */
-.step[data-sub]::after,.fl[data-sub]::after{content:'\00d7' attr(data-sub);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:rgba(27,27,27,.45)}
+.step[data-sub],.fl[data-sub]{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;line-height:1;color:rgba(27,27,27,.45)}
+/* marca x2 / x4: el numero centrado en la altura del step y la x apoyada en su base (la x se baja SUB_X_DY) */
+.step[data-sub]::before,.fl[data-sub]::before{content:'\00d7';transform:translateY(var(--sub-x-dy))}
+.step[data-sub]::after,.fl[data-sub]::after{content:attr(data-sub);transform:translateY(var(--sub-dy))}
+:root{--sub-x-dy:.7px;--sub-dy:.2px}
 .step:nth-child(4n+1){margin-left:10px}
 .step:first-child{margin-left:0}
 .step.g1,.step.g3{background-color:var(--g-light)}
@@ -220,6 +225,7 @@ body.home #app{display:none}
     <button id="tempo" class="btn" aria-label="Tempo"><span class="lab">BPM</span><b id="bpmv">120</b></button>
     <button id="sw" class="btn" aria-label="Swing"><span class="lab">SWING</span><b id="swv">0</b></button>
     <button id="vel" class="btn" aria-label="Velocity de pintado"><span class="lab">VEL</span><span class="vstack"><b id="velv">100</b><b id="velS"></b></span></button>
+    <div id="plab" class="lab">PATRONES</div>
     <button id="b1" class="btn bb" aria-label="Compás 1"><span class="lab">&nbsp;</span><b>1</b></button>
     <button id="b2" class="btn bb" aria-label="Compás 2"><span class="lab">&nbsp;</span><b>2</b></button>
     <button id="b3" class="btn bb fut" aria-label="Compás 3 (reservado)" tabindex="-1"><span class="lab">&nbsp;</span><b>3</b></button>
@@ -252,11 +258,11 @@ var NT=8;
 var HOLD_MS=400, STEP_HOLD_MS=350, DBL_MS=300, VOL0=90;   /* mantener un boton = 400 ms; mantener un step con golpe = 350 ms (propio, no es un boton); doble toque = 300 ms; volumen inicial */
 var SUBS=[1,2,4];   /* subdivision de un step: cantidad de golpes (1, fusas x2, semifusas x4) */
 var SLIDE_PX=35, VEL_DRAG_PX=35, SUB_DRAG_PX=45, REP_MS=160, AXIS_PX=10;   /* px por paso al deslizar: SLIDE_PX en las ventanas, VEL_DRAG_PX al mantener un step y deslizar en vertical (velocity), SUB_DRAG_PX al mantener y deslizar en horizontal (subdivision: cada nivel recien cuando el dedo recorre los SUB_DRAG_PX completos); flecha mantenida: un paso cada 160 ms */
-var DIM_OPTS=[0.4,0.3], DIM_DEFAULT=0.3;   /* atenuado de las filas (mute / fuera de solo): se elige en General; state.dimOp es el indice */
+var DIM_OP=0.3;   /* atenuado de las filas (mute / fuera de solo): valor fijo, alimenta --dim-op */
 var N=16, NS=32;
 var state={
-  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, skipEmpty:true, hhCut:false, cutHit:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false, dimOp:DIM_OPTS.indexOf(DIM_DEFAULT),
+  editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, hhCut:false, cutHit:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false,
   pat:[]
 };
 state.sub=[];
@@ -583,7 +589,7 @@ var timer=null, nextTime=0, stepIdx=0, queue=[], raf=null, curStep=-1;
 function stepDur(){ return 60/state.bpm/4; }
 function barEmpty(b){ for(var t=0;t<NT;t++) for(var i=b*N;i<b*N+N;i++) if(state.pat[t][i]>0) return false; return true; }
 function scheduleStep(){
-  if(state.barSolo===null&&state.skipEmpty&&stepIdx%N===0&&barEmpty(Math.floor(stepIdx/N))){ var tb=0; for(var b=0;b<NS/N;b++){ if(!barEmpty(b)){ tb=b; break; } } stepIdx=tb*N; }   /* compases vacios: se saltean (el solo de compas manda) */
+  if(state.barSolo===null&&stepIdx%N===0&&barEmpty(Math.floor(stepIdx/N))){ var tb=0; for(var b=0;b<NS/N;b++){ if(!barEmpty(b)){ tb=b; break; } } stepIdx=tb*N; }   /* compases vacios: se saltean (el solo de compas manda) */
   if(state.barSolo!==null&&stepIdx%N===0&&Math.floor(stepIdx/N)!==state.barSolo) stepIdx=state.barSolo*N;   /* solo: el compas que suena termina completo y recien al final pasa al compas en solo */
   var d=stepDur();
   var shift=(stepIdx%2===1)?(state.swing/100)*d/3:0;
@@ -1073,10 +1079,6 @@ function openGeneral(){
     function show(){ b.innerHTML='<span>Reverb</span><span>'+(state.revMode==='send'?'Env\u00edo':'Dry/Wet')+'</span>'; }
     b.addEventListener('click',function(){ state.revMode=state.revMode==='send'?'drywet':'send'; setMaster(); paintMaster(); show(); });
     show(); c.appendChild(b);
-    var e=document.createElement('button'); e.className='item';
-    function showE(){ e.innerHTML='<span>Comp\u00e1s Vac\u00edo</span><span>'+(state.skipEmpty?'Saltear':'Incluir')+'</span>'; }
-    e.addEventListener('click',function(){ state.skipEmpty=!state.skipEmpty; showE(); });
-    showE(); c.appendChild(e);
     var h=document.createElement('button'); h.className='item';
     function showH(){ h.innerHTML='<span>Hi-Hat</span><span>'+(state.hhCut?'Cortar':'Libre')+'</span>'; }
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
@@ -1089,14 +1091,10 @@ function openGeneral(){
     function showB(){ bl.innerHTML='<span>Difuminado</span><span>'+(state.blur?'Activado':'Desactivado')+'</span>'; }
     bl.addEventListener('click',function(){ state.blur=!state.blur; paintLook(); showB(); });
     showB(); c.appendChild(bl);
-    var dm=document.createElement('button'); dm.className='item';
-    function showD(){ dm.innerHTML='<span>Filas Atenuadas</span><span>'+Math.round(DIM_OPTS[state.dimOp]*100)+'%</span>'; }
-    dm.addEventListener('click',function(){ state.dimOp=(state.dimOp+1)%DIM_OPTS.length; paintLook(); showD(); });
-    showD(); c.appendChild(dm);
   });
 }
-/* aspecto que se elige en General: difuminado al mantener un step y atenuado de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.style.setProperty('--dim-op',DIM_OPTS[state.dimOp]); }
+/* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1104,7 +1102,6 @@ function openPatron(){
   openWindow(function(c){
     function item(txt,off,fn){ var b=document.createElement('button'); b.className='item'+(off?' off':''); b.innerHTML='<span>'+txt+'</span>'; if(off) b.disabled=true; else b.addEventListener('click',function(){ fn(); closeWindow(); }); c.appendChild(b); }
     item('Copiar',false,function(){ clip=barCopy(); });
-    item('Cortar',false,function(){ clip=barCopy(); snap(); barClear(); paintAll(); });
     item('Pegar',!clip,function(){ snap(); for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=clip.pat[t][i]; state.sub[t][state.bar*N+i]=clip.sub[t][i]; } paintAll(); });
     item('Borrar',false,function(){ snap(); barClear(); paintAll(); });
   });
@@ -1424,6 +1421,8 @@ function alignTop(){
   function put(id,c){ var e=document.getElementById(id); e.style.left=(vr.left+c*pc-top.left)+'px'; e.style.width=cw+'px'; }
   var C={play:0,nStep:2,nMix:3,nMaster:4,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,clip:16,menu:17};
   for(var k in C) put(k,C[k]);
+  var pl=document.getElementById('plab'), l1=document.getElementById('b1').querySelector('.lab').getBoundingClientRect();   /* "Patrones" ocupa las 4 columnas de los compases, a la altura de BPM / SWING / VEL */
+  pl.style.left=(vr.left+C.b1*pc-top.left)+'px'; pl.style.width=(4*cw+3*4)+'px'; pl.style.top=(l1.top-top.top)+'px';
   document.body.classList.remove('legacy-grid'); if(inEdit) document.body.classList.add('scr-edit');
 }
 function layout(){
@@ -1434,7 +1433,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261226_12';
+var HOME_VER='v.20261227_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
