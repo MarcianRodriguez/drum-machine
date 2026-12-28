@@ -12,7 +12,7 @@
 <meta name="claude:search" content="Máquina de ritmos con secuenciador de 16 pasos y 9 sonidos sintetizados (bombo, redoblante, hi-hat cerrado y abierto, clap, tom medio, rimshot, tom agudo y cowbell). Se toca la grilla para armar un patrón, con tempo, swing, volumen, paneo y velocity. Diseño minimalista en horizontal, pensado para celular. También se conoce como drum machine o step sequencer.">
 <style>
 :root{
-  --pulse-s:1.1; --pulse-dim-op:.45;   /* latido del stop: tamaño inicial y opacidad final (con atenuacion) */
+  --pulse-s:1.1; --pulse-dim-op:.45;   /* latido del stop: tamaño inicial y opacidad final */
   --dim-op:.3; --hold-dim:.2; --hold-blur:1.5px;   /* atenuado de filas (mute / fuera de solo), y atenuado y difuminado de la pantalla al mantener un step */
   --bg:#F5F3EF; --ink:#1B1B1B; --line:#C9C4B8; --muted:#6B675F; --acc:#E8532B;
   --g-dark:#E7E3DC; --g-light:#EEEBE5; --gap:6px;
@@ -55,9 +55,7 @@ body.fxoff #nMaster{color:#D43A2F}
 .bb b.pu{animation:bpulse var(--bd,.5s) linear forwards}
 @keyframes bpulse{0%{opacity:1}100%{opacity:.1}}
 #play rect{transform-box:fill-box;transform-origin:center}
-#play rect.pu{animation:splsn var(--bd,.5s) linear forwards}   /* latido del stop: crece PULSE_SCALE y vuelve, una vez por negra */
-body.pdim #play rect.pu{animation-name:splse}                  /* variante con atenuacion: ademas baja a --pulse-dim-op */
-@keyframes splsn{0%{transform:scale(var(--pulse-s))}100%{transform:scale(1)}}
+#play rect.pu{animation:splse var(--bd,.5s) linear forwards}   /* latido del stop, una vez por negra: crece --pulse-s y vuelve, y baja a --pulse-dim-op */
 @keyframes splse{0%{fill-opacity:1;transform:scale(var(--pulse-s))}100%{fill-opacity:var(--pulse-dim-op);transform:scale(1)}}
 #app{--edbg:#1B1B1B}
 #edp{position:absolute;z-index:3;left:0;right:0;top:0;bottom:0;touch-action:none}
@@ -261,7 +259,7 @@ var DIM_OP=0.3;   /* atenuado de las filas (mute / fuera de solo): valor fijo, a
 var N=16, NS=32;
 var state={
   editT:0, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false, playDim:true,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false,
   pat:[]
 };
 state.sub=[];
@@ -281,7 +279,8 @@ state.pat[6][23]=70; state.pat[6][31]=60; state.pat[7][28]=80;
 
 /* ---------- audio ---------- */
 var AC=window.AudioContext||window.webkitAudioContext;
-var ctx=null, master=null, noiseBuf=null, tr=[], bus=null, fHP=null, fLP=null, wet=null, dryG=null, cmp=null, cmpMk=null, cmpDry=null, cmpWet=null, satDry=null, satWet=null, satPre=null, satLP=null, satPost=null, satShelf=null, pitchR=1;
+var ctx=null, master=null, noiseBuf=null, tr=[], bus=null, fHP=null, fLP=null, fBy=null, fWet=null, fOut=null, wet=null, dryG=null, cmp=null, cmpMk=null, cmpDry=null, cmpWet=null, satSum=null, satDry=null, satWet=null, satPre=null, satLP=null, satPost=null, satShelf=null, pitchR=1;
+var compStage=null, crushStage=null, satStage=null, filterStage=null;
 
 var CVN=3, cvs=[], cvIn=[], cvAct=0, cvLen=[], cvClr=[], revLenCur=0, revT=null, revFeed=null, revLive=false, revSleepT=null;
 function revSec(){ return 0.3+1.3*(state.master.rev/100); }
@@ -323,60 +322,79 @@ function revUpdate(){
   if(Math.abs(revSec()-revLenCur)<0.03) return;
   revT=setTimeout(swapIR,200);
 }
-/* ---------- compresion: 0 = apagada (camino directo); 5..100 = ratio 4:1 a 12:1, umbral -12 a -36 dB, ataque rapido, volumen compensado ---------- */
+/* ---------- etapas de efecto: cada una tiene un camino directo y un camino con proceso; en 0 se pasa al directo y el proceso queda desconectado del audio (no consume CPU), igual que la reverb ---------- */
+var FX_FADE=0.02, FX_SLEEP_MS=40, FX_PRIME=0.03;   /* transicion entre directo y proceso (s); espera antes de desconectar el proceso (ms; mayor que la transicion); al conectar, tiempo para que el proceso se llene de senal (el compresor retrasa 6 ms) antes de empezar la transicion (s) */
+function fxHold(p){ var v=p.value, T=ctx.currentTime; p.cancelScheduledValues(T); p.setValueAtTime(v,T); }
+function fxRamp(p,v,lag){ var T=ctx.currentTime+(lag||0), v0=p.value; fxHold(p); p.setValueAtTime(v0,T); p.linearRampToValueAtTime(v,T+FX_FADE); }
+function fxStage(connect,disconnect,fade){ return {on:false,live:false,t:null,until:0,primeEnd:0,connect:connect,disconnect:disconnect,fade:fade}; }
+function fxCut(s){
+  s.t=null; if(s.on||!s.live) return;
+  if(ctx.currentTime<s.until){ s.t=setTimeout(function(){ fxCut(s); },FX_SLEEP_MS); return; }   /* el contexto estaba suspendido: la transicion todavia no termino */
+  s.disconnect(); s.live=false;
+}
+/* on: conecta el proceso y pasa del camino directo al proceso; off: pasa al directo y, terminada la transicion, desconecta el proceso */
+function fxSwitch(s,on){
+  if(on===s.on) return;
+  var T=ctx.currentTime, lag=0;
+  s.on=on; clearTimeout(s.t); s.t=null;
+  if(on&&!s.live){ s.connect(); s.live=true; lag=FX_PRIME; }
+  s.primeEnd=T+lag; s.until=T+lag+FX_FADE;
+  s.fade(on?1:0,lag);
+  if(!on) s.t=setTimeout(function(){ fxCut(s); },FX_SLEEP_MS);
+}
 /* un efecto suena si el interruptor general esta prendido y ese efecto no fue apagado por separado */
 function fxActive(k){ return state.fxOn&&!state.fxOff[k]; }
+/* ---------- compresion: 0 = apagada (camino directo); 5..100 = ratio 4:1 a 12:1, umbral -12 a -36 dB, ataque rapido, volumen compensado ---------- */
 function compApply(){
   if(!ctx||!cmp) return;
   var T=ctx.currentTime, v=fxActive('comp')?state.master.comp:0, on=v>0, t=on?(v-5)/95:0;
   var thr=-12-24*t, ratio=4+8*t;
+  fxSwitch(compStage,on);
   cmp.threshold.setTargetAtTime(thr,T,0.02); cmp.ratio.setTargetAtTime(ratio,T,0.02);
   cmpMk.gain.setTargetAtTime(Math.pow(10,(-thr*(1-1/ratio)*0.15)/20),T,0.02);
-  cmpWet.gain.setTargetAtTime(on?1:0,T,0.02); cmpDry.gain.setTargetAtTime(on?0:1,T,0.02);
 }
-/* ---------- crush ---------- */
-var crushIn=null, crushOut=null, crushNode=null, crushBits=0;
+/* ---------- crush: el nodo existe solo mientras el efecto esta prendido ---------- */
+var crushIn=null, crushOut=null, crushDry=null, crushWet=null, crushNode=null, crushMode=null, crushBits=0;
 var CRUSH_SRC=`class Crush extends AudioWorkletProcessor{
 static get parameterDescriptors(){return [{name:'bits',defaultValue:24,minValue:1,maxValue:24},{name:'hold',defaultValue:1,minValue:1,maxValue:64}];}
-constructor(){super();this.c=[0,0];this.h=[0,0];}
-process(ins,outs,p){var i=ins[0],o=outs[0];if(!i||!i.length)return true;
+constructor(){super();this.c=[0,0];this.h=[0,0];this.dead=false;this.port.onmessage=()=>{this.dead=true;};}
+process(ins,outs,p){var i=ins[0],o=outs[0];if(this.dead)return false;if(!i||!i.length)return true;
 var q=Math.pow(2,p.bits[0]-1),hold=Math.round(p.hold[0]);
 for(var ch=0;ch<o.length;ch++){var x=i[ch]||i[0],y=o[ch];
 for(var n=0;n<y.length;n++){if(this.c[ch]<=0){this.h[ch]=Math.round(x[n]*q)/q;this.c[ch]=hold;}this.c[ch]--;y[n]=this.h[ch];}}
 return true;}}
 registerProcessor('crush',Crush);`;
+function crushMake(){
+  if(crushMode==='worklet'){ try{ return new AudioWorkletNode(ctx,'crush',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'}); }catch(_){} }
+  return ctx.createWaveShaper();
+}
 function crushApply(){
-  if(!ctx||!crushNode) return;
+  if(!ctx||!crushStage) return;
   var a=(fxActive('crush')?state.master.crush:0)/100;
+  if(a>0&&!crushMode) return;   /* el modulo todavia se esta cargando: se aplica apenas termina */
+  fxSwitch(crushStage,a>0);
+  if(a<=0) return;
   if(crushNode.parameters){
     var T=ctx.currentTime;
-    crushNode.parameters.get('bits').setTargetAtTime(a<=0?24:16-13*a,T,0.01);
-    crushNode.parameters.get('hold').setTargetAtTime(a<=0?1:1+a*a*15,T,0.01);
+    crushNode.parameters.get('bits').setTargetAtTime(16-13*a,T,0.01);
+    crushNode.parameters.get('hold').setTargetAtTime(1+a*a*15,T,0.01);
   } else {
-    var bits=a<=0?0:Math.round(16-13*a);
+    var bits=Math.round(16-13*a);
     if(bits!==crushBits){
       crushBits=bits;
-      if(!bits) crushNode.curve=null;
-      else { var q=Math.pow(2,bits-1), cu=new Float32Array(4097); for(var k=0;k<4097;k++){ cu[k]=Math.round((k/2048-1)*q)/q; } crushNode.curve=cu; }
+      var q=Math.pow(2,bits-1), cu=new Float32Array(4097); for(var k=0;k<4097;k++){ cu[k]=Math.round((k/2048-1)*q)/q; }
+      crushNode.curve=cu;
     }
   }
 }
-function insertCrush(n){
-  if(crushNode||!ctx) return;
-  try{ crushIn.disconnect(crushOut); }catch(_){}
-  crushIn.connect(n); n.connect(crushOut); crushNode=n; crushApply();
-}
-function crushFallback(){ if(ctx&&!crushNode) insertCrush(ctx.createWaveShaper()); }
 function initCrush(){
   if(ctx.audioWorklet&&window.Blob&&window.URL&&window.AudioWorkletNode){
     try{
       var url=URL.createObjectURL(new Blob([CRUSH_SRC],{type:'application/javascript'}));
-      ctx.audioWorklet.addModule(url).then(function(){
-        insertCrush(new AudioWorkletNode(ctx,'crush',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'}));
-        URL.revokeObjectURL(url);
-      }).catch(crushFallback);
-    }catch(e){ crushFallback(); }
-  } else crushFallback();
+      ctx.audioWorklet.addModule(url).then(function(){ URL.revokeObjectURL(url); crushMode='worklet'; crushApply(); })
+        .catch(function(){ crushMode='shaper'; crushApply(); });
+    }catch(e){ crushMode='shaper'; }
+  } else crushMode='shaper';
 }
 /* final de la cadena: limitador (aprieta lo que pasa de -4 dB) y recorte suave (nunca pasa de 1.0); si se empuja el volumen, suena apretado y sucio, no recortado en el parlante */
 var limiter=null, clipAn=null, clipBuf=null, clipLevel=0, clipUntil=0;
@@ -410,25 +428,36 @@ function initAudio(){
   master=ctx.createGain(); master.gain.value=0.9;
   initLimiter();
   bus=ctx.createGain(); fHP=filt('highpass',20,0.707); fLP=filt('lowpass',20000,0.707);
-  var satSum=ctx.createGain();
-  crushIn=ctx.createGain(); crushOut=ctx.createGain(); crushIn.connect(crushOut);
+  /* bus -> compresion -> crush -> saturacion -> filtro -> master; cada etapa: camino directo siempre conectado (ganancia 1 en reposo) y camino con proceso conectado solo cuando el efecto suena */
   cmp=ctx.createDynamicsCompressor(); cmp.knee.value=6; cmp.attack.value=0.01; cmp.release.value=0.12;
-  cmpMk=ctx.createGain(); cmpWet=ctx.createGain(); cmpDry=ctx.createGain();
-  bus.connect(cmp); cmp.connect(cmpMk); cmpMk.connect(cmpWet); cmpWet.connect(crushIn);
-  bus.connect(cmpDry); cmpDry.connect(crushIn); initCrush();
-  satDry=ctx.createGain(); crushOut.connect(satDry); satDry.connect(satSum);
+  cmpMk=ctx.createGain(); cmpWet=ctx.createGain(); cmpDry=ctx.createGain(); cmpWet.gain.value=0;
+  cmp.connect(cmpMk); cmpMk.connect(cmpWet);
+  crushIn=ctx.createGain(); crushOut=ctx.createGain(); crushDry=ctx.createGain(); crushWet=ctx.createGain(); crushWet.gain.value=0;
+  bus.connect(cmpDry); cmpDry.connect(crushIn); crushIn.connect(crushDry); crushDry.connect(crushOut); crushWet.connect(crushOut);
+  satSum=ctx.createGain(); satDry=ctx.createGain(); crushOut.connect(satDry); satDry.connect(satSum);
   satShelf=filt('lowshelf',200); satShelf.gain.value=0;
   satPre=ctx.createGain(); var shp=ctx.createWaveShaper(), cu=new Float32Array(2049);
   for(var ci=0;ci<2049;ci++){ var xx=(ci/1024-1)*2.2; cu[ci]=Math.tanh(xx+0.2)-Math.tanh(0.2); }
   shp.curve=cu; shp.oversample='2x';
-  satPost=ctx.createGain(); satLP=filt('lowpass',14000,0.707); satWet=ctx.createGain();
-  crushOut.connect(satShelf); satShelf.connect(satPre); satPre.connect(shp); shp.connect(satPost); satPost.connect(satLP); satLP.connect(satWet); satWet.connect(satSum);
-  satSum.connect(fHP); fHP.connect(fLP);
-  dryG=ctx.createGain(); fLP.connect(dryG); dryG.connect(master);
+  satPost=ctx.createGain(); satLP=filt('lowpass',14000,0.707); satWet=ctx.createGain(); satWet.gain.value=0;
+  satShelf.connect(satPre); satPre.connect(shp); shp.connect(satPost); satPost.connect(satLP); satLP.connect(satWet);
+  fBy=ctx.createGain(); fWet=ctx.createGain(); fOut=ctx.createGain(); fWet.gain.value=0;
+  satSum.connect(fBy); fBy.connect(fOut); fHP.connect(fLP); fLP.connect(fWet);
+  dryG=ctx.createGain(); fOut.connect(dryG); dryG.connect(master);
   wet=ctx.createGain(); wet.connect(master);
-  revFeed=ctx.createGain(); fLP.connect(revFeed);
+  revFeed=ctx.createGain(); fOut.connect(revFeed);
   for(var cj=0;cj<CVN;cj++){ cvs[cj]=ctx.createConvolver(); cvIn[cj]=ctx.createGain(); cvIn[cj].gain.value=cj===0?1:0; revFeed.connect(cvIn[cj]); cvIn[cj].connect(cvs[cj]); cvs[cj].connect(wet); }
   cvAct=0; revLenCur=revSec(); cvLen[0]=revLenCur; cvs[0].buffer=makeIR(revLenCur); revLive=true;
+  compStage=fxStage(function(){ bus.connect(cmp); cmpWet.connect(crushIn); },function(){ bus.disconnect(cmp); cmpWet.disconnect(crushIn); },
+    function(w,lag){ fxRamp(cmpWet.gain,w,lag); fxRamp(cmpDry.gain,1-w,lag); });
+  crushStage=fxStage(function(){ crushNode=crushMake(); crushBits=-1; crushIn.connect(crushNode); crushNode.connect(crushWet); },
+    function(){ crushIn.disconnect(crushNode); crushNode.disconnect(); if(crushNode.port) crushNode.port.postMessage(0); crushNode=null; },
+    function(w,lag){ fxRamp(crushWet.gain,w,lag); fxRamp(crushDry.gain,1-w,lag); });
+  satStage=fxStage(function(){ crushOut.connect(satShelf); satWet.connect(satSum); },function(){ crushOut.disconnect(satShelf); satWet.disconnect(satSum); },
+    function(w){ if(w){ fxHold(satWet.gain); fxHold(satDry.gain); } else { fxRamp(satWet.gain,0); fxRamp(satDry.gain,1); } });   /* prendida, la mezcla la lleva setMaster (desde satStage.primeEnd) */
+  filterStage=fxStage(function(){ satSum.connect(fHP); fWet.connect(fOut); },function(){ satSum.disconnect(fHP); fWet.disconnect(fOut); },
+    function(w,lag){ fxRamp(fWet.gain,w,lag); fxRamp(fBy.gain,1-w,lag); });
+  initCrush();
   var len=ctx.sampleRate;
   noiseBuf=ctx.createBuffer(1,len,ctx.sampleRate);
   var d=noiseBuf.getChannelData(0);
@@ -445,7 +474,8 @@ function initAudio(){
 function setMaster(){
   var m=state.master; pitchR=Math.pow(2,(fxActive('pitch')?m.pitch:0)/12);   /* apagado el efecto, el pitch tambien se apaga */
   if(!ctx) return; var T=ctx.currentTime, sa=fxActive('sat')?m.sat/100:0, dr=1+sa*9, r=fxActive('rev')?m.rev/100:0, fv=fxActive('filter')?m.filter:0;
-  satDry.gain.setTargetAtTime(1-sa,T,0.02); satWet.gain.setTargetAtTime(sa,T,0.02);
+  fxSwitch(satStage,sa>0); fxSwitch(filterStage,fv!==0);
+  if(sa>0){ var Ts=Math.max(T,satStage.primeEnd); satDry.gain.setTargetAtTime(1-sa,Ts,0.02); satWet.gain.setTargetAtTime(sa,Ts,0.02); }
   satShelf.gain.setTargetAtTime(sa*8,T,0.02); satPre.gain.setTargetAtTime(dr,T,0.02);
   satPost.gain.setTargetAtTime(0.5/Math.tanh(dr*1.1),T,0.02); satLP.frequency.setTargetAtTime(14000-sa*8000,T,0.02);
   fLP.frequency.setTargetAtTime(fv<0?20000*Math.pow(250/20000,-fv/100):20000,T,0.02);
@@ -1121,10 +1151,6 @@ function openGeneral(){
     function showH(){ h.innerHTML='<span>Hi-Hat</span><span>'+(state.hhCut?'Cortar':'Libre')+'</span>'; }
     h.addEventListener('click',function(){ state.hhCut=!state.hhCut; showH(); });
     showH(); c.appendChild(h);
-    var pd=document.createElement('button'); pd.className='item';
-    function showP(){ pd.innerHTML='<span>Play</span><span>'+(state.playDim?'Atenuado':'Pleno')+'</span>'; }
-    pd.addEventListener('click',function(){ state.playDim=!state.playDim; paintLook(); showP(); });
-    showP(); c.appendChild(pd);
     var gl=document.createElement('button'); gl.className='item';
     function showG(){ gl.innerHTML='<span>Golpe</span><span>'+(state.cutHit?'Cortar':'Libre')+'</span>'; }
     gl.addEventListener('click',function(){ state.cutHit=!state.cutHit; showG(); });
@@ -1136,7 +1162,7 @@ function openGeneral(){
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('pdim',state.playDim); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1511,7 +1537,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261227_06';
+var HOME_VER='v.20261228_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
