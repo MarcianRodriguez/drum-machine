@@ -80,6 +80,13 @@ body.fxoff #nMaster{color:#D43A2F}
 #clip{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #clip::before{content:'';width:16px;height:16px;border-radius:50%;background:var(--clip,#E7E3DC)}
 #fxp.off{opacity:.4}
+#fxp.txt.off{opacity:1}   /* boton en texto: ON / OFF siempre en negrita, sin atenuar */
+.fxt{font-size:19px;font-weight:800;letter-spacing:.5px;line-height:1}
+/* barrita de progreso (prueba, se enciende en General): una columna de ancho que recorre la fila fina entre los botones y la primera fila, a lo largo de los compases que suenan */
+#head{grid-row:2;grid-column:1}   /* celda fija de la fila fina: la comparte con la barrita de progreso, asi ninguna crea una fila nueva */
+#pbar{grid-row:2;grid-column:1;position:relative;display:none;border-radius:3px;background:#E7E3DC;pointer-events:none}
+body.pbar #pbar{display:block}
+#pbar i{position:absolute;left:0;top:0;height:100%;width:var(--cw,41.33px);border-radius:3px;background:var(--ink);will-change:transform}
 #mscr .sl.off{opacity:.4}   /* efecto apagado (general o individual): el mismo aspecto */
 /* v27: lengüeta negra (Edición) */
 /* v27: Step: solo negro y mute rojo sin fondo, resto de parlantes atenuados, nombre y parlante mas grandes */
@@ -130,14 +137,15 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 .row.dim .step.full[data-sub]{color:var(--bg)}   /* la marca x2 / x4 sobre el negro: color de fondo de la app (la atenuacion de la fila no lo cambia, queda como recorte) */
 .ms{font-size:16px;font-weight:700}
 /* Mixer vertical: una columna por sonido (2 columnas de la grilla cada una, 9 sonidos = las 18 columnas). La barra ocupa todo el alto y lleva adentro, de arriba hacia abajo:
-   paneo, valor (en el medio de la barra), parlante y nombre. El relleno sube desde abajo. */
+   nombre, valor (en el medio de la barra), parlante y paneo (nombre y paneo alineados con las lengüetas y los nombres de parametro de Edicion). El relleno sube desde abajo. */
 #mixv{display:grid;grid-template-columns:repeat(9,calc(var(--cw,41.33px)*2 + 4px));column-gap:4px;justify-content:start;grid-row:3 / span 6;grid-column:1;min-height:0;position:relative;z-index:1}
 .mc{position:relative;min-width:0;touch-action:none}
 .mc .vb{position:absolute;inset:0;border-radius:10px;background:linear-gradient(to top,var(--acc,#E8532B) var(--v,0%),#E7E3DC var(--v,0%));pointer-events:none}
 .mc .vn{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink);pointer-events:none}
-.mc .pn{position:absolute;left:0;right:0;top:0;height:var(--rh,48px);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink)}
-.mc .l{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column-reverse;touch-action:none}   /* nombre abajo, parlante encima */
-.mc .l .btn{flex:none;width:100%;height:var(--rh,48px);padding:0;border-color:transparent;background:transparent;touch-action:none}
+.mc .pn{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink)}
+.mc .l{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;touch-action:none}   /* nombre en la fila de arriba (como las lengüetas de Edicion), parlante encima del paneo; solo los botones reciben toques */
+.mc .l .ms{margin-top:auto;margin-bottom:var(--rh,48px)}
+.mc .l .btn{flex:none;width:100%;height:var(--rh,48px);padding:0;border-color:transparent;background:transparent;touch-action:none;pointer-events:auto}
 .mc .l .btn:active{background:rgba(27,27,27,.08)}
 .item{height:56px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:16px;font-weight:600;width:100%}
 .item i{font-style:normal;color:#A8A39A}
@@ -182,6 +190,8 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 #ov{position:fixed;inset:0;background:rgba(27,27,27,.4);display:flex;align-items:center;justify-content:center;z-index:10}
 .card{width:340px;max-width:92vw;background:#fff;border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:96dvh;overflow:auto}
 .card h3{margin:0;font-size:15px;font-weight:600;text-align:center}
+.card.gen{gap:4px;padding:14px}
+.card.gen .item{height:46px}   /* General: 7 filas, entran sin scroll en 414 px de alto */
 .card.stpc{touch-action:none;padding:0;gap:0;display:grid;grid-template-columns:88px 1fr 88px;height:119px;overflow:hidden;transition:background-color .45s ease-out}
 
 .card.tap{transition:none}
@@ -200,11 +210,11 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 .sl{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0;min-height:0;position:relative}
 .sl .n.pend{animation:pend .5s ease-in-out infinite alternate}
 @keyframes pend{from{opacity:1}to{opacity:.2}}
-.sl .n{position:absolute;top:8px;left:0;right:0;z-index:3;font-size:16px;font-weight:700;line-height:1;text-align:center;pointer-events:none}
+.sl .n{position:absolute;top:0;left:0;right:0;height:var(--rh,48px);z-index:3;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;pointer-events:none}   /* valor: misma letra y mismo centrado en una caja del alto de fila que el nombre del Mixer */
 .sl .zn{flex:1;min-height:0;width:100%;display:flex;justify-content:center;padding:0;touch-action:none}
 .sl .bar{position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;background:linear-gradient(to top,#E7E3DC var(--lo,0%),var(--acc,#E8532B) var(--lo,0%),var(--acc,#E8532B) var(--hi,0%),#E7E3DC var(--hi,0%))}
 .sl .mk{position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--acc);z-index:2}
-.sl .nmx{position:absolute;left:0;right:0;bottom:8px;z-index:3;line-height:1;text-align:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}
+.sl .nmx{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);z-index:3;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}   /* nombre del efecto: centrado en la ultima fila, como el paneo del Mixer */
 #rot{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:20;text-align:center;padding:24px}
 #rot b{font-size:18px}#rot span{font-size:13px;color:var(--muted)}
 @media (orientation:portrait) and (max-width:700px){#rot{display:flex}}
@@ -233,6 +243,7 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
     <button id="menu" data-scr="app" class="btn" aria-label="Menú"></button>
     <div id="clip" data-scr="master" aria-hidden="true"></div>
   </div>
+  <div id="pbar" aria-hidden="true"><i></i></div>
   <div id="head" data-scr="step"></div>
   <div id="vp" data-scr="app"><div id="rows" data-scr="step"></div><div id="edp" data-scr="edit"></div></div>
   <div id="mixv" data-scr="mixer"></div>
@@ -266,7 +277,7 @@ var ED_COLS=4, ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: columnas de perillas,
 var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=68;   /* perilla: tamano, lienzo, centro, radio, angulo de arranque, recorrido (270 grados) y alto del numero */
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
-  editT:0, diag:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, diag:false, pbar:false, fxBtn:'icon', snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false,
   pat:[]
 };
@@ -665,7 +676,21 @@ function ui(){
   raf=requestAnimationFrame(ui);
 }
 function gi(i){ return state.bar*N+i; }
-function setCur(i){ curStep=i; paintHead(); paintBars(); }
+function setCur(i){ curStep=i; paintHead(); paintBars(); paintProg(); }
+/* barrita de progreso: compases que suenan = el compas en solo, o los que no estan vacios (si todos estan vacios suena el 1); la posicion cuenta desde el primero que suena hasta el ultimo */
+function activeBars(){
+  if(state.barSolo!==null) return [state.barSolo];
+  var a=[]; for(var b=0;b<NS/N;b++) if(!barEmpty(b)) a.push(b);
+  return a.length?a:[0];
+}
+function paintProg(){
+  if(!state.pbar) return;
+  var pb=document.getElementById('pbar'), k=pb.firstChild;
+  if(!state.playing||curStep<0){ k.style.visibility='hidden'; return; }
+  var ab=activeBars(), j=ab.indexOf(Math.floor(curStep/N)); if(j<0) j=0;   /* un compas que acaba de dejar de sonar (solo) cuenta en el primer lugar */
+  var total=ab.length*N, pos=j*N+curStep%N, W=pb.clientWidth, cw=k.offsetWidth;
+  k.style.visibility='visible'; k.style.transform='translateX('+(pos/(total-1)*(W-cw))+'px)';
+}
 function paintHead(){
   if(state.screen!=='step'){ stale.step=true; return; }
   var h=document.getElementById('head').children;
@@ -1173,7 +1198,7 @@ function slider(d){
 }
 function buildMaster(){
   var m=document.getElementById('mscr');
-  [{k:'pitch',canOff:true,lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',canOff:true,lb:'COMPRESI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',canOff:true,lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',canOff:true,lb:'SATURACI\u00d3N',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',canOff:true,lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',canOff:true,lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'VOLUMEN',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF}]
+  [{k:'pitch',canOff:true,lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',canOff:true,lb:'COMPRESOR',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',canOff:true,lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',canOff:true,lb:'DRIVE',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',canOff:true,lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',canOff:true,lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'MASTER',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF}]
     .forEach(function(d){ m.appendChild(slider(d)); });
 }
 function openMenu(){
@@ -1187,6 +1212,7 @@ function openMenu(){
 }
 function openGeneral(){
   openWindow(function(c){
+    c.classList.add('gen');
     var b=document.createElement('button'); b.className='item';
     function show(){ b.innerHTML='<span>Reverb</span><span>'+(state.revMode==='send'?'Env\u00edo':'Dry/Wet')+'</span>'; }
     b.addEventListener('click',function(){ state.revMode=state.revMode==='send'?'drywet':'send'; setMaster(); paintMaster(); show(); });
@@ -1207,10 +1233,18 @@ function openGeneral(){
     function showD(){ dgb.innerHTML='<span>Diagn\u00f3stico</span><span>'+(state.diag?'Activado':'Desactivado')+'</span>'; }
     dgb.addEventListener('click',function(){ state.diag=!state.diag; paintLook(); if(state.diag) diagPaint(true); showD(); });
     showD(); c.appendChild(dgb);
+    var pbb=document.createElement('button'); pbb.className='item';
+    function showP(){ pbb.innerHTML='<span>Barra de progreso</span><span>'+(state.pbar?'Activada':'Desactivada')+'</span>'; }
+    pbb.addEventListener('click',function(){ state.pbar=!state.pbar; paintLook(); showP(); });
+    showP(); c.appendChild(pbb);
+    var fxb=document.createElement('button'); fxb.className='item';
+    function showF(){ fxb.innerHTML='<span>Bot\u00f3n de efectos</span><span>'+(state.fxBtn==='text'?'Texto':'\u00cdcono')+'</span>'; }
+    fxb.addEventListener('click',function(){ state.fxBtn=state.fxBtn==='text'?'icon':'text'; paintFx(); showF(); });
+    showF(); c.appendChild(fxb);
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.classList.toggle('pbar',state.pbar); paintProg(); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1550,7 +1584,7 @@ document.addEventListener('pointerup',npEnd); document.addEventListener('pointer
 document.getElementById('menu').addEventListener('pointerdown',function(e){ e.preventDefault(); openMenu(); });
 document.getElementById('undo').addEventListener('pointerdown',function(e){ e.preventDefault(); undo(); });
 document.getElementById('redo').addEventListener('pointerdown',function(e){ e.preventDefault(); redo(); });
-function paintFx(){ document.getElementById('fxp').classList.toggle('off',!state.fxOn); document.body.classList.toggle('fxoff',!state.fxOn); paintMaster(); }
+function paintFx(){ var fx=document.getElementById('fxp'); fx.classList.toggle('txt',state.fxBtn==='text'); fx.innerHTML=state.fxBtn==='text'?'<span class="fxt">'+(state.fxOn?'ON':'OFF')+'</span>':ICON_KNOB; fx.classList.toggle('off',!state.fxOn); document.body.classList.toggle('fxoff',!state.fxOn); paintMaster(); }
 document.getElementById('fxp').addEventListener('pointerdown',function(e){ e.preventDefault(); fxToggle(); });
 var bp=null;
 function barTap(k){ setBar(k); }
@@ -1566,7 +1600,7 @@ function bpEnd(e){ if(!bp||e.pointerId!==bp.pid) return; clearTimeout(bp.timer);
 });
 document.addEventListener('pointerup',bpEnd); document.addEventListener('pointercancel',bpEnd);
 
-document.getElementById('nStep').innerHTML=ICON_STEP; document.getElementById('nMix').innerHTML=ICON_MIXNAV; document.getElementById('nMaster').innerHTML=ICON_FXW; document.getElementById('fxp').innerHTML=ICON_KNOB; document.getElementById('menu').innerHTML=ICON_MENU; document.getElementById('undo').innerHTML=ICON_UNDO; document.getElementById('redo').innerHTML=ICON_UNDO;
+document.getElementById('nStep').innerHTML=ICON_STEP; document.getElementById('nMix').innerHTML=ICON_MIXNAV; document.getElementById('nMaster').innerHTML=ICON_FXW; document.getElementById('menu').innerHTML=ICON_MENU; document.getElementById('undo').innerHTML=ICON_UNDO; document.getElementById('redo').innerHTML=ICON_UNDO;
 function alignTop(){
   var top=document.getElementById('top').getBoundingClientRect();
   var vr=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, pc=cw+COL_GAP;
@@ -1585,7 +1619,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261228_02';
+var HOME_VER='v.20261229_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
