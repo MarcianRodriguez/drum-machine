@@ -340,10 +340,11 @@ function revUpdate(){
   revT=setTimeout(swapIR,200);
 }
 /* ---------- etapas de efecto: cada una tiene un camino directo y un camino con proceso; en 0 se pasa al directo y el proceso queda desconectado del audio (no consume CPU), igual que la reverb ---------- */
-var FX_FADE=0.02, FX_SLEEP_MS=40, FX_PRIME=0.03;   /* transicion entre directo y proceso (s); espera antes de desconectar el proceso (ms; mayor que la transicion); al conectar, tiempo para que el proceso se llene de senal (el compresor retrasa 6 ms) antes de empezar la transicion (s) */
+var FX_FADE=0.015, FX_PRIME=0.025, FX_SLEEP_MS=40;   /* FX_FADE: transicion entre directo y proceso (s). FX_PRIME: desde que el proceso se conecta hasta que suena completo (s); incluye la transicion, que ocupa su final, asi que el proceso se llena de senal (el compresor retrasa 6 ms) durante los primeros FX_PRIME-FX_FADE. FX_SLEEP_MS: espera antes de desconectar el proceso apagado (ms; mayor que la transicion) */
+var FX_LAG=FX_PRIME-FX_FADE;   /* espera antes de empezar la transicion al conectar (s); FX_PRIME debe ser mayor que FX_FADE y que el retraso del efecto mas lento */
 function fxHold(p){ var v=p.value, T=ctx.currentTime; p.cancelScheduledValues(T); p.setValueAtTime(v,T); }
 function fxRamp(p,v,lag){ var T=ctx.currentTime+(lag||0), v0=p.value; fxHold(p); p.setValueAtTime(v0,T); p.linearRampToValueAtTime(v,T+FX_FADE); }
-function fxStage(connect,disconnect,fade){ return {on:false,live:false,t:null,until:0,primeEnd:0,connect:connect,disconnect:disconnect,fade:fade}; }
+function fxStage(connect,disconnect,fade){ return {on:false,live:false,t:null,until:0,ready:0,connect:connect,disconnect:disconnect,fade:fade}; }
 function fxCut(s){
   s.t=null; if(s.on||!s.live) return;
   if(ctx.currentTime<s.until){ s.t=setTimeout(function(){ fxCut(s); },FX_SLEEP_MS); return; }   /* el contexto estaba suspendido: la transicion todavia no termino */
@@ -352,13 +353,16 @@ function fxCut(s){
 /* on: conecta el proceso y pasa del camino directo al proceso; off: pasa al directo y, terminada la transicion, desconecta el proceso */
 function fxSwitch(s,on){
   if(on===s.on) return;
-  var T=ctx.currentTime, lag=0;
+  var T=ctx.currentTime;
   s.on=on; clearTimeout(s.t); s.t=null;
-  if(on&&!s.live){ s.connect(); s.live=true; lag=FX_PRIME; }
-  s.primeEnd=T+lag; s.until=T+lag+FX_FADE;
+  if(on&&!s.live){ s.connect(); s.live=true; s.ready=T+FX_LAG; }   /* ready: instante en que el proceso ya esta lleno de senal; si se apaga y se vuelve a prender antes, la transicion espera lo que falta */
+  var lag=on?Math.max(0,s.ready-T):0;
+  s.until=T+lag+FX_FADE;
   s.fade(on?1:0,lag);
   if(!on) s.t=setTimeout(function(){ fxCut(s); },FX_SLEEP_MS);
 }
+/* parametro del proceso de una etapa: con el proceso desconectado no avanza (al conectarse arrancaria desde su valor por defecto y se oiria el barrido), asi que se fija ya en su valor; con el proceso sonando se suaviza */
+function fxParam(s,p,v,T){ if(s.live){ p.setTargetAtTime(v,T,0.02); } else { p.cancelScheduledValues(T); p.setValueAtTime(v,T); } }
 /* un efecto suena si el interruptor general esta prendido y ese efecto no fue apagado por separado */
 function fxActive(k){ return state.fxOn&&!state.fxOff[k]; }
 /* ---------- compresion: 0 = apagada (camino directo); 5..100 = ratio 4:1 a 12:1, umbral -12 a -36 dB, ataque rapido, volumen compensado ---------- */
@@ -439,6 +443,8 @@ function clipTick(){
   var col=clipLevel===2?'#FF2A1F':clipLevel===1?'#F0B323':'#E7E3DC';
   if(col!==clipCol){ clipCol=col; (clipEl||(clipEl=document.getElementById('clip'))).style.setProperty('--clip',col); }
 }
+/* ---------- saturacion: una sola senal, 100 % procesada (sin mezcla de limpia y saturada, sin sobremuestreo, sin retraso propio). El control (sa, 0..1) llega a la curva de drive dr = 1..SAT_DR_MAX con forma sa^SAT_SHAPE: de 0 a 5 casi no se nota, se oye desde ~30-40 % y crece hacia 100 %. La entrada de la curva es x * SAT_PRE_MIN * dr; la salida se normaliza para que la senal chica mantenga su nivel (pendiente de la curva en 0 = SAT_SLOPE0) y se sube dr^SAT_COMP por volumen percibido (+4 dB al maximo) ---------- */
+var SAT_RANGE=3, SAT_BIAS=0.2, SAT_PRE_MIN=0.1, SAT_DR_MAX=25, SAT_SHAPE=2, SAT_COMP=0.143, SAT_SLOPE0=1-Math.pow(Math.tanh(SAT_BIAS),2);
 function initAudio(){
   if(ctx){ if(ctx.state==='suspended') ctx.resume(); return; }
   if(!AC) return;
@@ -455,8 +461,8 @@ function initAudio(){
   satSum=ctx.createGain(); satDry=ctx.createGain(); crushOut.connect(satDry); satDry.connect(satSum);
   satShelf=filt('lowshelf',200); satShelf.gain.value=0;
   satPre=ctx.createGain(); var shp=ctx.createWaveShaper(), cu=new Float32Array(2049);
-  for(var ci=0;ci<2049;ci++){ var xx=(ci/1024-1)*2.2; cu[ci]=Math.tanh(xx+0.2)-Math.tanh(0.2); }
-  shp.curve=cu; shp.oversample='2x';
+  for(var ci=0;ci<2049;ci++){ cu[ci]=Math.tanh((ci/1024-1)*SAT_RANGE+SAT_BIAS)-Math.tanh(SAT_BIAS); }
+  shp.curve=cu;
   satPost=ctx.createGain(); satLP=filt('lowpass',14000,0.707); satWet=ctx.createGain(); satWet.gain.value=0;
   satShelf.connect(satPre); satPre.connect(shp); shp.connect(satPost); satPost.connect(satLP); satLP.connect(satWet);
   fBy=ctx.createGain(); fWet=ctx.createGain(); fOut=ctx.createGain(); fWet.gain.value=0;
@@ -472,7 +478,7 @@ function initAudio(){
     function(){ crushIn.disconnect(crushNode); crushNode.disconnect(); if(crushNode.port) crushNode.port.postMessage(0); crushNode=null; },
     function(w,lag){ fxRamp(crushWet.gain,w,lag); fxRamp(crushDry.gain,1-w,lag); });
   satStage=fxStage(function(){ crushOut.connect(satShelf); satWet.connect(satSum); },function(){ crushOut.disconnect(satShelf); satWet.disconnect(satSum); },
-    function(w){ if(w){ fxHold(satWet.gain); fxHold(satDry.gain); } else { fxRamp(satWet.gain,0); fxRamp(satDry.gain,1); } });   /* prendida, la mezcla la lleva setMaster (desde satStage.primeEnd) */
+    function(w,lag){ fxRamp(satWet.gain,w,lag); fxRamp(satDry.gain,1-w,lag); });
   filterStage=fxStage(function(){ satSum.connect(fHP); fWet.connect(fOut); },function(){ satSum.disconnect(fHP); fWet.disconnect(fOut); },
     function(w,lag){ fxRamp(fWet.gain,w,lag); fxRamp(fBy.gain,1-w,lag); });
   initCrush();
@@ -491,11 +497,10 @@ function initAudio(){
 }
 function setMaster(){
   var m=state.master; pitchR=Math.pow(2,(fxActive('pitch')?m.pitch:0)/12);   /* apagado el efecto, el pitch tambien se apaga */
-  if(!ctx) return; var T=ctx.currentTime, sa=fxActive('sat')?m.sat/100:0, dr=1+sa*9, r=fxActive('rev')?m.rev/100:0, fv=fxActive('filter')?m.filter:0;
+  if(!ctx) return; var T=ctx.currentTime, sa=fxActive('sat')?m.sat/100:0, dr=1+(SAT_DR_MAX-1)*Math.pow(sa,SAT_SHAPE), r=fxActive('rev')?m.rev/100:0, fv=fxActive('filter')?m.filter:0;
+  fxParam(satStage,satShelf.gain,sa*8,T); fxParam(satStage,satPre.gain,SAT_PRE_MIN*dr,T);   /* primero los parametros y despues la etapa: al conectarse, el proceso ya esta en su valor */
+  fxParam(satStage,satPost.gain,Math.pow(dr,SAT_COMP)/(SAT_PRE_MIN*dr*SAT_RANGE*SAT_SLOPE0),T); fxParam(satStage,satLP.frequency,14000-sa*8000,T);
   fxSwitch(satStage,sa>0); fxSwitch(filterStage,fv!==0);
-  if(sa>0){ var Ts=Math.max(T,satStage.primeEnd); satDry.gain.setTargetAtTime(1-sa,Ts,0.02); satWet.gain.setTargetAtTime(sa,Ts,0.02); }
-  satShelf.gain.setTargetAtTime(sa*8,T,0.02); satPre.gain.setTargetAtTime(dr,T,0.02);
-  satPost.gain.setTargetAtTime(0.5/Math.tanh(dr*1.1),T,0.02); satLP.frequency.setTargetAtTime(14000-sa*8000,T,0.02);
   fLP.frequency.setTargetAtTime(fv<0?20000*Math.pow(250/20000,-fv/100):20000,T,0.02);
   fHP.frequency.setTargetAtTime(fv>0?20*Math.pow(4000/20,fv/100):20,T,0.02);
   dryG.gain.setTargetAtTime(state.revMode==='send'?1:1-r,T,0.02);
@@ -1612,7 +1617,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261229_02';
+var HOME_VER='v.20261229_03';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
