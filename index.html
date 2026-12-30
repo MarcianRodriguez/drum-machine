@@ -80,11 +80,6 @@ body.fxoff #nMaster{color:#D43A2F}
 #clip{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #clip::before{content:'';width:16px;height:16px;border-radius:50%;background:var(--clip,#E7E3DC)}
 .fxt{font-size:19px;font-weight:800;letter-spacing:.5px;line-height:1}
-/* barrita de progreso (prueba, se enciende en General): una columna de ancho que recorre la fila fina entre los botones y la primera fila, a lo largo de los compases que suenan */
-#head{grid-row:2;grid-column:1}   /* celda fija de la fila fina: la comparte con la barrita de progreso, asi ninguna crea una fila nueva */
-#pbar{grid-row:2;grid-column:1;position:relative;display:none;pointer-events:none}
-body.pbar #pbar{display:block}
-#pbar i{position:absolute;left:0;top:0;height:100%;width:var(--cw,41.33px);border-radius:3px;background:var(--ink);will-change:transform}
 #mscr .sl.off{opacity:.4}   /* efecto apagado (general o individual): el mismo aspecto */
 /* v27: lengüeta negra (Edición) */
 /* v27: Step: solo negro y mute rojo sin fondo, resto de parlantes atenuados, nombre y parlante mas grandes */
@@ -239,7 +234,6 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
     <button id="menu" data-scr="app" class="btn" aria-label="Menú"></button>
     <div id="clip" data-scr="master" aria-hidden="true"></div>
   </div>
-  <div id="pbar" aria-hidden="true"><i></i></div>
   <div id="head" data-scr="step"></div>
   <div id="vp" data-scr="app"><div id="rows" data-scr="step"></div><div id="edp" data-scr="edit"></div></div>
   <div id="mixv" data-scr="mixer"></div>
@@ -273,7 +267,7 @@ var ED_COLS=4, ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: columnas de perillas,
 var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=68;   /* perilla: tamano, lienzo, centro, radio, angulo de arranque, recorrido (270 grados) y alto del numero */
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
-  editT:0, diag:false, pbar:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, diag:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false,
   pat:[]
 };
@@ -654,10 +648,15 @@ function play(t,time,vel){
 function preview(t,vel){ initAudio(); if(ctx) play(t,ctx.currentTime+0.01,vel||100); }
 
 /* ---------- scheduler ---------- */
-/* swing: el step se retrasa (state.swing/100) * SWING_MAX * k[posicion en la negra] de su duracion; el 1.o de cada negra nunca se mueve.
-   SWING_MAX = 1/3 de step (tresillo). Modo 'Mitad': el 2.o y el 4.o igual y el 3.o la mitad. Modo 'Progresivo': el 2.o, el 3.o y el 4.o con 1/3, 2/3 y 3/3 del retraso maximo.
+/* swing: el step se retrasa swingAmt(state.swing) * k[posicion en la negra] de su duracion; el 1.o de cada negra nunca se mueve.
+   swingAmt es el retraso (en fracciones de step) del step que mas se mueve: hasta SWING_KNEE sube en linea recta (SWING_SLOPE de step a 100 si la recta siguiera) y de ahi a 100 sube mas empinado hasta SWING_MAX.
+   Modo 'Clasico': el 2.o y el 4.o igual y el 3.o la mitad. Modo 'Progresivo': el 2.o, el 3.o y el 4.o con 1/3, 2/3 y 3/3 del retraso.
    Cada modo es una lista de 4 proporciones (posicion 1 a 4): para sumar un modo se agrega una fila (y aparece solo en General). */
-var SWING_MAX=1/3, SWING_MODES=[{name:'Mitad',k:[0,1,0.5,1]},{name:'Progresivo',k:[0,1/3,2/3,1]}];
+var SWING_SLOPE=1/3, SWING_KNEE=90, SWING_MAX=0.4, SWING_MODES=[{name:'Cl\u00e1sico',k:[0,1,0.5,1]},{name:'Progresivo',k:[0,1/3,2/3,1]}];
+function swingAmt(v){
+  var at=SWING_KNEE/100*SWING_SLOPE;   /* retraso en el codo */
+  return v<=SWING_KNEE ? v/100*SWING_SLOPE : at+(v-SWING_KNEE)/(100-SWING_KNEE)*(SWING_MAX-at);
+}
 /* humanizar: a 100 cada golpe se corre al azar hasta +-HUM_VEL de velocity (el resultado queda entre 1 y 100) y hasta +-HUM_TIME_S segundos de tiempo; con menos, el rango es proporcional */
 var HUM_VEL=20, HUM_TIME_S=0.010;
 var timer=null, nextTime=0, stepIdx=0, queue=[], raf=null, curStep=-1;
@@ -667,7 +666,7 @@ function scheduleStep(){
   if(state.barSolo===null&&stepIdx%N===0&&barEmpty(Math.floor(stepIdx/N))){ var tb=0; for(var b=0;b<NS/N;b++){ if(!barEmpty(b)){ tb=b; break; } } stepIdx=tb*N; }   /* compases vacios: se saltean (el solo de compas manda) */
   if(state.barSolo!==null&&stepIdx%N===0&&Math.floor(stepIdx/N)!==state.barSolo) stepIdx=state.barSolo*N;   /* solo: el compas que suena termina completo y recien al final pasa al compas en solo */
   var d=stepDur();
-  var shift=(state.swing/100)*SWING_MAX*SWING_MODES[state.swingMode].k[stepIdx%4]*d, hm=state.hum/100;
+  var shift=swingAmt(state.swing)*SWING_MODES[state.swingMode].k[stepIdx%4]*d, hm=state.hum/100;
   var when=nextTime+shift, lag=ctx.currentTime-when;
   if(lag>0){ dg.late++; if(lag>dg.max) dg.max=lag; }   /* diagnostico: el golpe ya deberia haber sonado */
   for(var t=0;t<NT;t++){ var v=state.pat[t][stepIdx]; if(v>0){ var n=state.sub[t][stepIdx]; for(var k=0;k<n;k++){ var hvel=v, hdt=0; if(hm>0){ hvel=Math.min(100,Math.max(1,Math.round(v+(Math.random()*2-1)*HUM_VEL*hm))); hdt=(Math.random()*2-1)*HUM_TIME_S*hm; } play(t,when+k*d/n+hdt,hvel); } } }   /* un step subdividido toca n golpes iguales repartidos en su duracion */
@@ -683,21 +682,7 @@ function ui(){
   raf=requestAnimationFrame(ui);
 }
 function gi(i){ return state.bar*N+i; }
-function setCur(i){ curStep=i; paintHead(); paintBars(); paintProg(); }
-/* barrita de progreso: compases que suenan = el compas en solo, o los que no estan vacios (si todos estan vacios suena el 1); la posicion cuenta desde el primero que suena hasta el ultimo */
-function activeBars(){
-  if(state.barSolo!==null) return [state.barSolo];
-  var a=[]; for(var b=0;b<NS/N;b++) if(!barEmpty(b)) a.push(b);
-  return a.length?a:[0];
-}
-function paintProg(){
-  if(!state.pbar) return;
-  var pb=document.getElementById('pbar'), k=pb.firstChild;
-  if(!state.playing||curStep<0){ k.style.visibility='hidden'; return; }
-  var ab=activeBars(), j=ab.indexOf(Math.floor(curStep/N)); if(j<0) j=0;   /* un compas que acaba de dejar de sonar (solo) cuenta en el primer lugar */
-  var total=ab.length*N, pos=j*N+curStep%N, W=pb.clientWidth, cw=k.offsetWidth;
-  k.style.visibility='visible'; k.style.transform='translateX('+(pos/(total-1)*(W-cw))+'px)';
-}
+function setCur(i){ curStep=i; paintHead(); paintBars(); }
 function paintHead(){
   if(state.screen!=='step'){ stale.step=true; return; }
   var h=document.getElementById('head').children;
@@ -1140,7 +1125,7 @@ function openTempo(){
 }
 function openSwing(){
   openWindow(function(c){
-    stepper(c,'SWING',{get:function(){return state.swing},set:function(n){state.swing=n;paintSwing()},min:0,max:100,step:5,fmt:String});
+    stepper(c,'SWING',{get:function(){return state.swing},set:function(n){state.swing=n;paintSwing()},min:0,max:100,step:10,fmt:String});
     stepper(c,'HUMANIZAR',{get:function(){return state.hum},set:function(n){state.hum=n},min:0,max:100,step:10,fmt:String});
   });
 }
@@ -1241,14 +1226,10 @@ function openGeneral(){
     function showD(){ dgb.innerHTML='<span>Diagn\u00f3stico</span><span>'+(state.diag?'Activado':'Desactivado')+'</span>'; }
     dgb.addEventListener('click',function(){ state.diag=!state.diag; paintLook(); if(state.diag) diagPaint(true); showD(); });
     showD(); c.appendChild(dgb);
-    var pbb=document.createElement('button'); pbb.className='item';
-    function showP(){ pbb.innerHTML='<span>Barra de progreso</span><span>'+(state.pbar?'Activada':'Desactivada')+'</span>'; }
-    pbb.addEventListener('click',function(){ state.pbar=!state.pbar; paintLook(); showP(); });
-    showP(); c.appendChild(pbb);
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.classList.toggle('pbar',state.pbar); paintProg(); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1623,7 +1604,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261229_04';
+var HOME_VER='v.20261229_05';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
