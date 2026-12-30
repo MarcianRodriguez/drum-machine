@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Drum Machine">
-<meta name="claude:search" content="Máquina de ritmos con secuenciador de 16 pasos y 9 sonidos sintetizados (bombo, redoblante, hi-hat cerrado y abierto, clap, tom medio, rimshot, tom agudo y cowbell). Se toca la grilla para armar un patrón, con tempo, swing, volumen, paneo y velocity. Diseño minimalista en horizontal, pensado para celular. También se conoce como drum machine o step sequencer.">
+<meta name="claude:search" content="Máquina de ritmos con secuenciador de 16 pasos y 9 sonidos sintetizados (bombo, redoblante, hi-hat cerrado y abierto, clap, tom medio, rimshot, tom agudo y cowbell). Se toca la grilla para armar un patrón, con tempo, swing, volumen, pan y velocity. Diseño minimalista en horizontal, pensado para celular. También se conoce como drum machine o step sequencer.">
 <style>
 :root{
   --pulse-s:1.1; --pulse-dim-op:.45;   /* latido del stop: tamaño inicial y opacidad final */
@@ -39,6 +39,9 @@ button{font:inherit;color:inherit;margin:0;padding:0;cursor:pointer;touch-action
 #top .lab{font-size:9px;letter-spacing:.04em}
 #diag{position:absolute;top:0;height:100%;display:flex;align-items:center;font-size:10px;line-height:1.2;color:var(--muted);white-space:pre;pointer-events:none}   /* diagnostico oculto: se ve solo con General > Diagnostico */
 body:not(.diag) #diag{display:none}
+#top .mt{position:absolute;top:0;height:100%;width:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05;white-space:nowrap;pointer-events:none}   /* medidores de Efectos: nombre chico arriba y numero grande abajo, como BPM */
+.mt b{font-size:20px;font-weight:700}
+body:not(.meters) #top .mt{display:none}
 #plab{position:absolute;text-align:center;line-height:1;pointer-events:none}
 #tempo,#sw,#vel,.bb{flex-direction:column;gap:1px;line-height:1.05}
 #tempo b,#sw b,#vel b,.bb b{font-size:20px;font-weight:700}
@@ -130,18 +133,18 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 .row.dim .step.full[data-sub]{color:var(--bg)}   /* la marca x2 / x4 sobre el negro: color de fondo de la app (la atenuacion de la fila no lo cambia, queda como recorte) */
 .ms{font-size:16px;font-weight:700}
 /* Mixer vertical: una columna por sonido (2 columnas de la grilla cada una, 9 sonidos = las 18 columnas). La barra ocupa todo el alto y lleva adentro, de arriba hacia abajo:
-   nombre, valor (en el medio de la barra), parlante y paneo (nombre y paneo alineados con las lengüetas y los nombres de parametro de Edicion). El relleno sube desde abajo. */
+   nombre, valor (en el medio de la barra), parlante y pan (nombre y pan alineados con las lengüetas y los nombres de parametro de Edicion). El relleno sube desde abajo. */
 #mixv{display:grid;grid-template-columns:repeat(9,calc(var(--cw,41.33px)*2 + 4px));column-gap:4px;justify-content:start;grid-row:3 / span 6;grid-column:1;min-height:0;position:relative;z-index:1}
 .mc{position:relative;min-width:0;touch-action:none}
 .mc .vb{position:absolute;inset:0;border-radius:10px;background:linear-gradient(to top,var(--acc,#E8532B) var(--v,0%),#E7E3DC var(--v,0%));pointer-events:none}
 .mc .vn{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink);pointer-events:none}
 .mc .pn{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink)}
-.mc .l{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;touch-action:none}   /* nombre en la fila de arriba (como las lengüetas de Edicion), parlante encima del paneo; solo los botones reciben toques */
+.mc .l{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;touch-action:none}   /* nombre en la fila de arriba (como las lengüetas de Edicion), parlante encima del pan; solo los botones reciben toques */
 .mc .l .ms{margin-top:auto;margin-bottom:var(--rh,48px)}
 .mc .l .btn{flex:none;width:100%;height:var(--rh,48px);padding:0;border-color:transparent;background:transparent;touch-action:none;pointer-events:auto}
 .mc .l .btn:active{background:rgba(27,27,27,.08)}
 .item{height:56px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:16px;font-weight:600;width:100%}
-.item i{font-style:normal;color:#A8A39A}
+.item i{font-style:normal;color:var(--acc)}
 .item:active{background:rgba(27,27,27,.08)}
 .item.off{opacity:.45;cursor:default}.item.off:active{background:transparent}
 
@@ -205,7 +208,7 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 .sl .zn{flex:1;min-height:0;width:100%;display:flex;justify-content:center;padding:0;touch-action:none}
 .sl .bar{position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;background:linear-gradient(to top,#E7E3DC var(--lo,0%),var(--acc,#E8532B) var(--lo,0%),var(--acc,#E8532B) var(--hi,0%),#E7E3DC var(--hi,0%))}
 .sl .mk{position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--acc);z-index:2}
-.sl .nmx{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);z-index:3;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}   /* nombre del efecto: centrado en la ultima fila, como el paneo del Mixer */
+.sl .nmx{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);z-index:3;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}   /* nombre del efecto: centrado en la ultima fila, como el pan del Mixer */
 #rot{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:20;text-align:center;padding:24px}
 #rot b{font-size:18px}#rot span{font-size:13px;color:var(--muted)}
 @media (orientation:portrait) and (max-width:700px){#rot{display:flex}}
@@ -232,6 +235,9 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
     <button id="redo" data-scr="step" class="btn" aria-label="Rehacer" disabled></button>
     <button id="fxp" data-scr="master" class="btn" aria-label="Efectos"></button>
     <button id="menu" data-scr="app" class="btn" aria-label="Menú"></button>
+    <div id="mC" data-scr="master" class="mt"><span class="lab">COMP</span><b>&nbsp;</b></div>
+    <div id="mL" data-scr="master" class="mt"><span class="lab">LIM</span><b>&nbsp;</b></div>
+    <div id="mP" data-scr="master" class="mt"><span class="lab">PICO</span><b>&nbsp;</b></div>
     <div id="clip" data-scr="master" aria-hidden="true"></div>
   </div>
   <div id="head" data-scr="step"></div>
@@ -267,7 +273,7 @@ var ED_COLS=4, ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: columnas de perillas,
 var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=68;   /* perilla: tamano, lienzo, centro, radio, angulo de arranque, recorrido (270 grados) y alto del numero */
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
-  editT:0, diag:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, diag:false, meters:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false,
   pat:[]
 };
@@ -419,21 +425,41 @@ function initLimiter(){
   for(var q=0;q<8193;q++){ var x=Math.abs((q/4096-1)*4), y=x<=0.8?x:0.8+0.2*Math.tanh((x-0.8)/0.2); cu[q]=q<4096?-y:y; }
   sc.curve=cu;
   clipAn=ctx.createAnalyser(); clipAn.fftSize=2048; clipBuf=new Float32Array(2048);
-  master.connect(limiter); limiter.connect(clipAn); limiter.connect(pre); pre.connect(sc); sc.connect(ctx.destination);
-  if(state.screen==='master') clipStart();
+  master.connect(limiter); limiter.connect(pre); pre.connect(sc); sc.connect(ctx.destination);   /* el analizador (clipAn) se conecta solo cuando se mide: ver measureSync */
 }
-/* indicador de clip (pantalla Efectos): amarillo = el limitador aprieta fuerte (mas de 6 dB); rojo = la senal llego al techo y actua el recorte; cada aviso queda 250 ms */
-var clipEl=null, clipCol='', clipRun=false;
-function clipStart(){ if(clipRun||!clipAn) return; clipRun=true; requestAnimationFrame(clipTick); }   /* el ciclo corre solo mientras se ve Efectos */
+/* medicion (pantalla Efectos, solo con la maquina sonando): el analizador de la salida (clipAn) se conecta unicamente cuando se mide y se desconecta el resto del tiempo (otras pantallas, stop); el ciclo de lectura corre solo mientras esta conectado.
+   Indicador de clip: amarillo = el limitador aprieta fuerte (mas de 6 dB); rojo = la senal llego al techo y actua el recorte; cada aviso queda 250 ms.
+   Medidores (opcion de General): COMP y LIM = reduccion de ganancia del compresor y del limitador (dB); PICO = el maximo de la salida desde que se dio play (dB). Los numeros se escriben cada METER_MS; al parar quedan como estaban. */
+var METER_MS=100, METER_FLOOR_DB=-90, CLIP_COL_OFF='#E7E3DC';   /* bajo METER_FLOOR_DB el pico se toma como silencio (queda vacio) */
+var clipEl=null, clipCol='', clipRun=false, anOn=false, meterT=0, meterPk=0, meterEls=null, meterTxt=['','',''];
+function clipPaint(col){ if(col!==clipCol){ clipCol=col; (clipEl||(clipEl=document.getElementById('clip'))).style.setProperty('--clip',col); } }
+function measureSync(){
+  if(!clipAn) return;
+  var want=state.screen==='master'&&state.playing;
+  if(want===anOn) return;
+  anOn=want;
+  if(want){ limiter.connect(clipAn); meterT=0; if(!clipRun){ clipRun=true; requestAnimationFrame(clipTick); } }
+  else{ limiter.disconnect(clipAn); clipLevel=0; clipPaint(CLIP_COL_OFF); }
+}
+function meterReset(){ meterPk=0; meterPut(['','','']); }
+function meterPut(t){
+  if(!meterEls) meterEls=['mC','mL','mP'].map(function(id){ return document.querySelector('#'+id+' b'); });
+  for(var i=0;i<3;i++) if(t[i]!==meterTxt[i]){ meterTxt[i]=t[i]; meterEls[i].textContent=t[i]||'\u00a0'; }
+}
+function fmtRed(r){ r=Math.round(r); return r===0?'0':'\u2212'+(-r); }
+function fmtPeak(pk){ var v=pk>0?20*Math.log10(pk):-Infinity; if(v<METER_FLOOR_DB) return ''; v=Math.round(v*10)/10; return v>=0?'0,0':'\u2212'+(-v).toFixed(1).replace('.',','); }
 function clipTick(){
-  if(state.screen!=='master'){ clipRun=false; return; }
+  if(!anOn){ clipRun=false; return; }
   requestAnimationFrame(clipTick);
   clipAn.getFloatTimeDomainData(clipBuf);
   var pk=0; for(var i=0;i<clipBuf.length;i++){ var a=Math.abs(clipBuf[i]); if(a>pk) pk=a; }
   var now=performance.now(), lv=pk>=1?2:(limiter.reduction<=-6?1:0);
   if(lv>0&&(lv>=clipLevel||now>clipUntil)){ clipLevel=lv; clipUntil=now+250; } else if(now>clipUntil) clipLevel=0;
-  var col=clipLevel===2?'#FF2A1F':clipLevel===1?'#F0B323':'#E7E3DC';
-  if(col!==clipCol){ clipCol=col; (clipEl||(clipEl=document.getElementById('clip'))).style.setProperty('--clip',col); }
+  clipPaint(clipLevel===2?'#FF2A1F':clipLevel===1?'#F0B323':CLIP_COL_OFF);
+  if(state.meters){
+    if(pk>meterPk) meterPk=pk;
+    if(now-meterT>=METER_MS){ meterT=now; meterPut([fmtRed(cmp.reduction),fmtRed(limiter.reduction),fmtPeak(meterPk)]); }
+  }
 }
 /* ---------- saturacion: una sola senal, 100 % procesada (sin mezcla de limpia y saturada, sin sobremuestreo, sin retraso propio). El control (sa, 0..1) llega a la curva de drive dr = 1..SAT_DR_MAX con forma sa^SAT_SHAPE: de 0 a 5 casi no se nota, se oye desde ~30-40 % y crece hacia 100 %. La entrada de la curva es x * SAT_PRE_MIN * dr; la salida se normaliza para que la senal chica mantenga su nivel (pendiente de la curva en 0 = SAT_SLOPE0) y se sube dr^SAT_COMP por volumen percibido (+4 dB al maximo) ---------- */
 var SAT_RANGE=3, SAT_BIAS=0.2, SAT_PRE_MIN=0.1, SAT_DR_MAX=25, SAT_SHAPE=2, SAT_COMP=0.143, SAT_SLOPE0=1-Math.pow(Math.tanh(SAT_BIAS),2);
@@ -543,7 +569,7 @@ function applyMix(t){
 /* diagnostico (General): L = veces que un golpe se programo ya tarde, D = mayor demora en ms, N = fuentes de sonido sonando ahora */
 var dg={late:0,max:0,live:0,t:0,txt:''}, dgEl=null;
 function dgEnd(){ dg.live--; }
-function dgLive(n){ dg.live++; n.onended=dgEnd; return n; }
+function dgLive(n){ if(state.diag){ dg.live++; n.onended=dgEnd; } return n; }   /* solo se cuenta con el diagnostico activo */
 function osc(){ return dgLive(ctx.createOscillator()); }
 function diagPaint(force){
   var now=performance.now(); if(!force&&now-dg.t<DIAG_MS) return; dg.t=now;
@@ -668,7 +694,7 @@ function scheduleStep(){
   var d=stepDur();
   var shift=swingAmt(state.swing)*SWING_MODES[state.swingMode].k[stepIdx%4]*d, hm=state.hum/100;
   var when=nextTime+shift, lag=ctx.currentTime-when;
-  if(lag>0){ dg.late++; if(lag>dg.max) dg.max=lag; }   /* diagnostico: el golpe ya deberia haber sonado */
+  if(state.diag&&lag>0){ dg.late++; if(lag>dg.max) dg.max=lag; }   /* diagnostico: el golpe ya deberia haber sonado */
   for(var t=0;t<NT;t++){ var v=state.pat[t][stepIdx]; if(v>0){ var n=state.sub[t][stepIdx]; for(var k=0;k<n;k++){ var hvel=v, hdt=0; if(hm>0){ hvel=Math.min(100,Math.max(1,Math.round(v+(Math.random()*2-1)*HUM_VEL*hm))); hdt=(Math.random()*2-1)*HUM_TIME_S*hm; } play(t,when+k*d/n+hdt,hvel); } } }   /* un step subdividido toca n golpes iguales repartidos en su duracion */
   queue.push({step:stepIdx,time:when});
   nextTime+=d; stepIdx=(stepIdx+1)%NS;
@@ -880,11 +906,12 @@ function setScreen(sc){
 }
 function start(){
   initAudio(); if(!ctx) return;
-  state.playing=true; stepIdx=state.barSolo!==null?state.barSolo*N:0; queue=[]; nextTime=ctx.currentTime+0.06; dg.late=0; dg.max=0; if(state.diag) diagPaint(true);
+  state.playing=true; stepIdx=state.barSolo!==null?state.barSolo*N:0; queue=[]; nextTime=ctx.currentTime+0.06; if(state.diag){ dg.late=0; dg.max=0; diagPaint(true); }
+  meterReset(); measureSync();
   tick(); timer=setInterval(tick,25); raf=requestAnimationFrame(ui); paintPlay();
 }
 function stop(){
-  state.playing=false; clearInterval(timer); timer=null;
+  state.playing=false; clearInterval(timer); timer=null; measureSync();
   if(volPend){ state.master.vol=volPend.v; volPend=null; setVol(true); paintMaster(); }
   if(raf) cancelAnimationFrame(raf); queue=[]; setCur(-1); paintPlay();
 }
@@ -918,7 +945,7 @@ function bindRep(btn,fn){
 }
 function fmtPan(v){ return v===0?'C':(v<0?'L'+(-v):'R'+v); }
 /* Mixer vertical: una columna por sonido. Deslizar en vertical sobre la barra mueve el volumen (la barra entera = 100; arriba sube, abajo baja);
-   un toque sobre el paneo abre su ventana; doble toque sobre la barra vuelve al volumen inicial. El deslizamiento horizontal sobre la barra queda libre
+   un toque sobre el pan abre su ventana; doble toque sobre la barra vuelve al volumen inicial. El deslizamiento horizontal sobre la barra queda libre
    para pasar entre canales mas adelante. Nombre y parlante (zona .l) usan el mismo codigo que en Steps: tocar, mantener y deslizar sobre los parlantes encadena mute / solo. */
 var VOL_SNAP=5;   /* el volumen del Mixer se mueve de a 5 */
 function volFromDrag(base,dy,h){ return Math.min(100,Math.max(0,Math.round((base+dy/h*100)/VOL_SNAP)*VOL_SNAP)); }
@@ -926,7 +953,7 @@ function buildMixV(){
   mixvEl.innerHTML=''; colEls=[]; vnEls=[]; pnEls=[];
   for(var t=0;t<NT;t++){
     var c=document.createElement('div'); c.className='mc'; c.dataset.t=t;
-    c.innerHTML='<div class="vb"></div><div class="vn"></div><div class="pn" aria-label="Paneo"></div>'+
+    c.innerHTML='<div class="vb"></div><div class="vn"></div><div class="pn" aria-label="Pan"></div>'+
       '<div class="l"><button class="btn nm" data-a="name" aria-label="Probar sonido '+NAMES[t]+'">'+NAMES[t]+'</button>'+
       '<button class="btn ms bs" data-a="ms" aria-label="Mute y solo de '+NAMES[t]+'">'+ICON_SPK+'</button></div>';
     mixvEl.appendChild(c); colEls[t]=c; vnEls[t]=c.querySelector('.vn'); pnEls[t]=c.querySelector('.pn'); bindMixBar(c,t);
@@ -1004,14 +1031,14 @@ function paintSpk(t){   /* mute / solo de un sonido: se pinta en la pantalla que
   if(state.screen==='step') spkPut(rowEls[t],t); else stale.step=true;
   if(state.screen==='mixer') spkPut(colEls[t],t); else stale.mixer=true;
 }
-function paintVals(t){ if(state.screen==='mixer') valsPut(t); else stale.mixer=true; }   /* volumen y paneo viven solo en el Mixer */
+function paintVals(t){ if(state.screen==='mixer') valsPut(t); else stale.mixer=true; }   /* volumen y pan viven solo en el Mixer */
 function repaintStep(){ for(var t=0;t<NT;t++){ for(var i=0;i<N;i++) paintStep(t,i); spkPut(rowEls[t],t); } paintHead(); resetBarPulse(); paintBarBtns(); }
 function repaintMixer(){ for(var t=0;t<NT;t++){ spkPut(colEls[t],t); valsPut(t); } }
 function repaintMaster(){ mPaints.forEach(function(f){ f(); }); }
 var REPAINT={step:repaintStep,mixer:repaintMixer,master:repaintMaster};
-function paintEnter(){ var sc=state.screen, f=REPAINT[sc]; if(f&&stale[sc]){ stale[sc]=false; f(); } if(sc==='master') clipStart(); }
+function paintEnter(){ var sc=state.screen, f=REPAINT[sc]; if(f&&stale[sc]){ stale[sc]=false; f(); } measureSync(); }
 function resetBarPulse(){ [0,1].forEach(function(k){ var nb=document.getElementById('b'+(k+1)).querySelector('b'); nb.classList.remove('pu'); nb.dataset.pu=''; }); }   /* al volver a Steps el latido de los compases arranca de nuevo, en fase con el step actual */
-function refreshMix(){ for(var t=0;t<NT;t++){ applyMix(t); paintSpk(t); } }   /* mute / solo: no reescribe volumen ni paneo */
+function refreshMix(){ for(var t=0;t<NT;t++){ applyMix(t); paintSpk(t); } }   /* mute / solo: no reescribe volumen ni pan */
 function paintAll(){ if(state.screen==='step') repaintStep(); else stale.step=true; }
 function paintVel(){ document.getElementById('velv').textContent=state.vel; }
 /* VEL al mantener un step: se arma al apoyar el dedo, en el mismo reloj que la subida (mismo STEP_HOLD_MS); el navegador lo cambia en el mismo cuadro en que termina el step */
@@ -1115,7 +1142,7 @@ function heading(card,txt){ var h=document.createElement('h3'); h.textContent=tx
 
 function openPan(t){
   openWindow(function(c){
-    stepper(c,'PANEO',{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintVals(t)},min:-100,max:100,step:10,fmt:fmtPan,reset:0});
+    stepper(c,'PAN',{get:function(){return state.pan[t]},set:function(n){state.pan[t]=n;applyMix(t);paintVals(t)},min:-100,max:100,step:10,fmt:fmtPan,reset:0});
   });
 }
 function openTempo(){
@@ -1222,14 +1249,18 @@ function openGeneral(){
     function showB(){ bl.innerHTML='<span>Difuminado</span><span>'+(state.blur?'Activado':'Desactivado')+'</span>'; }
     bl.addEventListener('click',function(){ state.blur=!state.blur; paintLook(); showB(); });
     showB(); c.appendChild(bl);
+    var mb=document.createElement('button'); mb.className='item';
+    function showM(){ mb.innerHTML='<span>Medidores</span><span>'+(state.meters?'Activado':'Desactivado')+'</span>'; }
+    mb.addEventListener('click',function(){ state.meters=!state.meters; paintLook(); meterT=0; showM(); });
+    showM(); c.appendChild(mb);
     var dgb=document.createElement('button'); dgb.className='item';
     function showD(){ dgb.innerHTML='<span>Diagn\u00f3stico</span><span>'+(state.diag?'Activado':'Desactivado')+'</span>'; }
-    dgb.addEventListener('click',function(){ state.diag=!state.diag; paintLook(); if(state.diag) diagPaint(true); showD(); });
+    dgb.addEventListener('click',function(){ state.diag=!state.diag; paintLook(); if(state.diag){ dg.late=0; dg.max=0; diagPaint(true); } showD(); });
     showD(); c.appendChild(dgb);
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.classList.toggle('meters',state.meters); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1590,7 +1621,7 @@ function alignTop(){
   var top=document.getElementById('top').getBoundingClientRect();
   var vr=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, pc=cw+COL_GAP;
   function put(id,c){ var e=document.getElementById(id); e.style.left=(vr.left+c*pc-top.left)+'px'; e.style.width=cw+'px'; }
-  var C={play:0,nStep:2,nMix:3,nMaster:4,diag:5,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,clip:16,menu:17};
+  var C={play:0,nStep:2,nMix:3,nMaster:4,diag:5,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,mC:10,mL:11,mP:12,undo:15,redo:16,fxp:15,clip:16,menu:17};
   for(var k in C) put(k,C[k]);
   /* "Patrones" ocupa las 4 columnas de los compases (10 a 13) y toma su altura del rotulo de BPM, que vive en todas las pantallas (nunca de un elemento que puede estar oculto) */
   var pl=document.getElementById('plab'), lt=document.querySelector('#tempo .lab').getBoundingClientRect();
@@ -1604,7 +1635,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261229_05';
+var HOME_VER='v.20261230_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
