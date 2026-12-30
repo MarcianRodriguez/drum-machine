@@ -14,6 +14,7 @@
 :root{
   --pulse-s:1.1; --pulse-dim-op:.45;   /* latido del stop: tamaño inicial y opacidad final */
   --dim-op:.3;   /* atenuado de filas y columnas (mute / fuera de solo) */
+  --z-veil:4; --z-vel:5; --z-fl:6;   /* capas del step tomado, de abajo hacia arriba: capa en vivo, boton VEL, step flotante; siempre por debajo de las ventanas (10) y del cartel de pantalla vertical (20) */
   --hold-veil:.8; --hold-blur:3px;   /* capa en vivo al mantener un step con golpe: cuanto tapa (80%) y cuanto difumina (solo con la opcion Difuminado) */
   --bg-rgb:245,243,239; --bg:rgb(var(--bg-rgb)); --ink:#1B1B1B; --line:#C9C4B8; --muted:#6B675F; --acc:#E8532B;
   --g-dark:#E7E3DC; --g-light:#EEEBE5; --gap:6px;
@@ -40,9 +41,6 @@ button{font:inherit;color:inherit;margin:0;padding:0;cursor:pointer;touch-action
 #top .lab{font-size:9px;letter-spacing:.04em}
 #diag{position:absolute;top:0;height:100%;display:flex;align-items:center;font-size:10px;line-height:1.2;color:var(--muted);white-space:pre;pointer-events:none}   /* diagnostico oculto: se ve solo con General > Diagnostico */
 body:not(.diag) #diag{display:none}
-#top .mt{position:absolute;top:0;height:100%;width:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05;white-space:nowrap;pointer-events:none}   /* medidores de Efectos: nombre chico arriba y numero grande abajo, como BPM */
-.mt b{font-size:20px;font-weight:700}
-body:not(.meters) #top .mt{display:none}
 #plab{position:absolute;text-align:center;line-height:1;pointer-events:none}
 #tempo,#sw,#vel,.bb{flex-direction:column;gap:1px;line-height:1.05}
 #tempo b,#sw b,#vel b,.bb b{font-size:20px;font-weight:700}
@@ -120,12 +118,12 @@ body.fxoff #nMaster{color:#D43A2F}
 .step:first-child{margin-left:0}
 .step.g1,.step.g3,.fl.g1,.fl.g3{background-color:var(--g-light)}
 /* step tomado (con golpe): una sola capa en vivo (#veil) a pantalla completa tapa y, con la opcion Difuminado, difumina todo lo que hay debajo.
-   Existe solo mientras se mantiene el step (la crea liftStart y la saca holdOff); el step flotante (.fl, 50) y el boton VEL (45) quedan por encima */
+   Existe solo mientras se mantiene el step (la crea liftStart y la saca holdOff); el boton VEL y el step flotante quedan por encima (escala --z-*, por debajo de las ventanas) */
 .step.lifted{opacity:0}
-#veil{position:fixed;inset:0;z-index:40;pointer-events:none;background:rgba(var(--bg-rgb),var(--hold-veil))}
+#veil{position:fixed;inset:0;z-index:var(--z-veil);pointer-events:none;background:rgba(var(--bg-rgb),var(--hold-veil))}
 body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:blur(var(--hold-blur))}
-#vel{z-index:45}
-.fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;transform-origin:50% 50%;background-color:var(--g-dark)}   /* el step levantado toma su color base (como en una fila sin atenuar) + su velocity; nunca hereda el negro de una fila atenuada */
+#vel{z-index:var(--z-vel)}
+.fl{position:fixed;z-index:var(--z-fl);pointer-events:none;border-radius:3px;transform-origin:50% 50%;background-color:var(--g-dark)}   /* el step levantado toma su color base (como en una fila sin atenuar) + su velocity; nunca hereda el negro de una fila atenuada */
 #vel .vstack{display:grid}
 #vel .vstack>b{grid-area:1/1}   /* dos numeros apilados: el general y el del step tomado (naranja, escondido hasta que termina la subida) */
 #velS{color:#E8532B;opacity:0}
@@ -145,7 +143,7 @@ body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:b
 .mc .l{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;touch-action:none}   /* nombre en la fila de arriba (como las lengüetas de Edicion); solo el boton recibe toques */
 .mc .l .btn{flex:none;width:100%;height:var(--rh,48px);padding:0;border-color:transparent;background:transparent;touch-action:none;pointer-events:auto}
 .mc .l .btn:active{background:rgba(27,27,27,.08)}
-.mc.mu .nm{color:#D43A2F;opacity:1;font-weight:700}   /* canal en mute: solo el nombre en rojo, y no baja con el atenuado de la columna */
+.mc.mu .nm{color:#D43A2F;opacity:1}   /* canal en mute: solo el nombre en rojo (mismo tamano y grosor), y no baja con el atenuado de la columna */
 .item{height:56px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:16px;font-weight:600;width:100%}
 .item i{font-style:normal;color:var(--acc)}
 .item:active{background:rgba(27,27,27,.08)}
@@ -210,6 +208,7 @@ body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:b
 .sl .n{position:absolute;top:0;left:0;right:0;height:var(--rh,48px);z-index:3;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;pointer-events:none}   /* valor: misma letra y mismo centrado en una caja del alto de fila que el nombre del Mixer */
 .sl .zn{flex:1;min-height:0;width:100%;display:flex;justify-content:center;padding:0;touch-action:none}
 .sl .bar{position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;background:linear-gradient(to top,#E7E3DC var(--lo,0%),var(--acc,#E8532B) var(--lo,0%),var(--acc,#E8532B) var(--hi,0%),#E7E3DC var(--hi,0%))}
+.sl .mv{position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink);white-space:nowrap;pointer-events:none}   /* medidor dentro de la barra: solo el numero, centrado en horizontal y vertical */
 .sl .mk{position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--acc);z-index:2}
 .sl .nmx{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);z-index:3;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:1px;color:var(--ink);pointer-events:none}   /* nombre del efecto: centrado en la ultima fila, como el pan del Mixer */
 #rot{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:20;text-align:center;padding:24px}
@@ -238,9 +237,6 @@ body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:b
     <button id="redo" data-scr="step" class="btn" aria-label="Rehacer" disabled></button>
     <button id="fxp" data-scr="master" class="btn" aria-label="Efectos"></button>
     <button id="menu" data-scr="app" class="btn" aria-label="Menú"></button>
-    <div id="mC" data-scr="master" class="mt"><span class="lab">COMP</span><b>&nbsp;</b></div>
-    <div id="mL" data-scr="master" class="mt"><span class="lab">LIM</span><b>&nbsp;</b></div>
-    <div id="mP" data-scr="master" class="mt"><span class="lab">PICO</span><b>&nbsp;</b></div>
     <div id="clip" data-scr="master" aria-hidden="true"></div>
   </div>
   <div id="head" data-scr="step"></div>
@@ -276,8 +272,8 @@ var ED_COLS=4, ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: columnas de perillas,
 var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=68;   /* perilla: tamano, lienzo, centro, radio, angulo de arranque, recorrido (270 grados) y alto del numero */
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
-  editT:0, diag:false, meters:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:false,
+  editT:0, diag:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:true,
   pat:[]
 };
 state.sub=[];
@@ -432,24 +428,23 @@ function initLimiter(){
 }
 /* medicion (pantalla Efectos, solo con la maquina sonando): el analizador de la salida (clipAn) se conecta unicamente cuando se mide y se desconecta el resto del tiempo (otras pantallas, stop); el ciclo de lectura corre solo mientras esta conectado.
    Indicador de clip: amarillo = el limitador aprieta fuerte (mas de 6 dB); rojo = la senal llego al techo y actua el recorte; cada aviso queda 250 ms.
-   Medidores (opcion de General): COMP y LIM = reduccion de ganancia del compresor y del limitador (dB); PICO = el maximo de la salida desde que se dio play (dB). Los numeros se escriben cada METER_MS; al parar quedan como estaban. */
+   Medidores (siempre visibles, solo el numero, centrados en la barra): Compresor = la mayor reduccion de ganancia de los ultimos GR_WIN_MS (dB, un decimal, se actualiza cada GR_MS; sin numero si no comprime);
+   Master = el pico maximo de la salida desde que se dio play (dB, cada METER_MS). Al parar quedan como estaban. */
 var METER_MS=100, METER_FLOOR_DB=-90, CLIP_COL_OFF='#E7E3DC';   /* bajo METER_FLOOR_DB el pico se toma como silencio (queda vacio) */
-var clipEl=null, clipCol='', clipRun=false, anOn=false, meterT=0, meterPk=0, meterEls=null, meterTxt=['','',''];
+var GR_MS=200, GR_WIN_MS=2000, GR_SHOW_DB=0.1;   /* compresor: cada cuanto se actualiza, ventana del maximo, y reduccion minima para mostrar un numero */
+var clipEl=null, clipCol='', clipRun=false, anOn=false, meterT=0, meterPk=0, meterEl={}, meterTxt={comp:'',vol:''}, grRing=[], grCur=0, grT=0;
 function clipPaint(col){ if(col!==clipCol){ clipCol=col; (clipEl||(clipEl=document.getElementById('clip'))).style.setProperty('--clip',col); } }
 function measureSync(){
   if(!clipAn) return;
   var want=state.screen==='master'&&state.playing;
   if(want===anOn) return;
   anOn=want;
-  if(want){ limiter.connect(clipAn); meterT=0; if(!clipRun){ clipRun=true; requestAnimationFrame(clipTick); } }
+  if(want){ limiter.connect(clipAn); meterT=0; grRing=[]; grCur=0; grT=performance.now(); if(!clipRun){ clipRun=true; requestAnimationFrame(clipTick); } }
   else{ limiter.disconnect(clipAn); clipLevel=0; clipPaint(CLIP_COL_OFF); }
 }
-function meterReset(){ meterPk=0; meterPut(['','','']); }
-function meterPut(t){
-  if(!meterEls) meterEls=['mC','mL','mP'].map(function(id){ return document.querySelector('#'+id+' b'); });
-  for(var i=0;i<3;i++) if(t[i]!==meterTxt[i]){ meterTxt[i]=t[i]; meterEls[i].textContent=t[i]||'\u00a0'; }
-}
-function fmtRed(r){ r=Math.round(r); return r===0?'0':'\u2212'+(-r); }
+function meterReset(){ meterPk=0; grRing=[]; grCur=0; meterPut('comp',''); meterPut('vol',''); }
+function meterPut(k,txt){ if(meterTxt[k]===txt) return; meterTxt[k]=txt; if(meterEl[k]) meterEl[k].textContent=txt; }
+function fmtGr(r){ return r>-GR_SHOW_DB?'':'\u2212'+(-r).toFixed(1).replace('.',','); }
 function fmtPeak(pk){ var v=pk>0?20*Math.log10(pk):-Infinity; if(v<METER_FLOOR_DB) return ''; v=Math.round(v*10)/10; return v>=0?'0,0':'\u2212'+(-v).toFixed(1).replace('.',','); }
 function clipTick(){
   if(!anOn){ clipRun=false; return; }
@@ -459,9 +454,12 @@ function clipTick(){
   var now=performance.now(), lv=pk>=1?2:(limiter.reduction<=-6?1:0);
   if(lv>0&&(lv>=clipLevel||now>clipUntil)){ clipLevel=lv; clipUntil=now+250; } else if(now>clipUntil) clipLevel=0;
   clipPaint(clipLevel===2?'#FF2A1F':clipLevel===1?'#F0B323':CLIP_COL_OFF);
-  if(state.meters){
-    if(pk>meterPk) meterPk=pk;
-    if(now-meterT>=METER_MS){ meterT=now; meterPut([fmtRed(cmp.reduction),fmtRed(limiter.reduction),fmtPeak(meterPk)]); }
+  if(pk>meterPk) meterPk=pk;
+  if(now-meterT>=METER_MS){ meterT=now; meterPut('vol',fmtPeak(meterPk)); }
+  var rd=fxActive('comp')?cmp.reduction:0; if(rd<grCur) grCur=rd;   /* un compresor apagado no comprime: su lectura quedaria congelada */
+  if(now-grT>=GR_MS){
+    grT=now; grRing.push(grCur); grCur=0; if(grRing.length>GR_WIN_MS/GR_MS) grRing.shift();
+    meterPut('comp',fmtGr(Math.min.apply(null,grRing)));
   }
 }
 /* ---------- saturacion: una sola senal, 100 % procesada (sin mezcla de limpia y saturada, sin sobremuestreo, sin retraso propio). El control (sa, 0..1) llega a la curva de drive dr = 1..SAT_DR_MAX con forma sa^SAT_SHAPE: de 0 a 5 casi no se nota, se oye desde ~30-40 % y crece hacia 100 %. La entrada de la curva es x * SAT_PRE_MIN * dr; la salida se normaliza para que la senal chica mantenga su nivel (pendiente de la curva en 0 = SAT_SLOPE0) y se sube dr^SAT_COMP por volumen percibido (+4 dB al maximo) ---------- */
@@ -1181,8 +1179,9 @@ var mPaints=[];
 function paintMaster(){ if(state.screen==='master') repaintMaster(); else stale.master=true; }
 function slider(d){
   var col=document.createElement('div'); col.className='sl'+(d.k==='vol'?' vol':'');
-  col.innerHTML='<div class="n"></div><div class="zn"><div class="bar">'+(d.ctr?'<div class="mk"></div>':'')+'</div></div><div class="nmx">'+d.lb+'</div>';
+  col.innerHTML='<div class="n"></div><div class="zn"><div class="bar">'+(d.ctr?'<div class="mk"></div>':'')+(d.meter?'<div class="mv"></div>':'')+'</div></div><div class="nmx">'+d.lb+'</div>';
   var num=col.querySelector('.n'), zone=col.querySelector('.zn'), bar=col.querySelector('.bar');
+  if(d.meter){ meterEl[d.k]=bar.querySelector('.mv'); meterEl[d.k].textContent=meterTxt[d.k]; }   /* el medidor lleva el nombre del efecto: comp o vol (Master) */
   function paint(){
     var v=state.master[d.k], f=(v-d.min)/(d.max-d.min);
     var lo=d.ctr?Math.min(f,0.5):0, hi=d.ctr?Math.max(f,0.5):f;
@@ -1221,7 +1220,7 @@ function slider(d){
 }
 function buildMaster(){
   var m=document.getElementById('mscr');
-  [{k:'pitch',canOff:true,lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',canOff:true,lb:'COMPRESOR',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',canOff:true,lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',canOff:true,lb:'DRIVE',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',canOff:true,lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',canOff:true,lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',lb:'MASTER',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF}]
+  [{k:'pitch',canOff:true,lb:'PITCH',min:-12,max:12,step:1,ctr:true,reset:true},{k:'comp',canOff:true,meter:true,lb:'COMPRESOR',min:0,max:100,step:5,ctr:false,reset:true},{k:'crush',canOff:true,lb:'CRUSH',min:0,max:100,step:5,ctr:false,reset:true},{k:'sat',canOff:true,lb:'DRIVE',min:0,max:100,step:5,ctr:false,reset:true},{k:'filter',canOff:true,lb:'FILTRO',min:-100,max:100,step:5,ctr:true,reset:true},{k:'rev',canOff:true,lb:'REVERB',min:0,max:100,step:5,ctr:false,reset:true},{k:'vol',meter:true,lb:'MASTER',min:0,max:VOL_MAX,step:5,ctr:false,reset:true,def:VOL_REF}]
     .forEach(function(d){ m.appendChild(slider(d)); });
 }
 function openMenu(){
@@ -1256,10 +1255,6 @@ function openGeneral(){
     function showB(){ bl.innerHTML='<span>Difuminado</span><span>'+(state.blur?'Activado':'Desactivado')+'</span>'; }
     bl.addEventListener('click',function(){ state.blur=!state.blur; paintLook(); showB(); });
     showB(); c.appendChild(bl);
-    var mb=document.createElement('button'); mb.className='item';
-    function showM(){ mb.innerHTML='<span>Medidores</span><span>'+(state.meters?'Activado':'Desactivado')+'</span>'; }
-    mb.addEventListener('click',function(){ state.meters=!state.meters; paintLook(); meterT=0; showM(); });
-    showM(); c.appendChild(mb);
     var dgb=document.createElement('button'); dgb.className='item';
     function showD(){ dgb.innerHTML='<span>Diagn\u00f3stico</span><span>'+(state.diag?'Activado':'Desactivado')+'</span>'; }
     dgb.addEventListener('click',function(){ state.diag=!state.diag; paintLook(); if(state.diag){ dg.late=0; dg.max=0; diagPaint(true); } showD(); });
@@ -1267,7 +1262,7 @@ function openGeneral(){
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.classList.toggle('meters',state.meters); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1626,7 +1621,7 @@ function alignTop(){
   var top=document.getElementById('top').getBoundingClientRect();
   var vr=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, pc=cw+COL_GAP;
   function put(id,c){ var e=document.getElementById(id); e.style.left=(vr.left+c*pc-top.left)+'px'; e.style.width=cw+'px'; }
-  var C={play:0,nStep:2,nMix:3,nMaster:4,diag:5,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,mC:10,mL:11,mP:12,undo:15,redo:16,fxp:15,clip:16,menu:17};
+  var C={play:0,nStep:2,nMix:3,nMaster:4,diag:5,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,clip:16,menu:17};
   for(var k in C) put(k,C[k]);
   /* "Patrones" ocupa las 4 columnas de los compases (10 a 13) y toma su altura del rotulo de BPM, que vive en todas las pantallas (nunca de un elemento que puede estar oculto) */
   var pl=document.getElementById('plab'), lt=document.querySelector('#tempo .lab').getBoundingClientRect();
@@ -1640,7 +1635,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261230_02';
+var HOME_VER='v.20261230_03';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
