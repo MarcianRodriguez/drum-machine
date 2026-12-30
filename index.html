@@ -13,8 +13,9 @@
 <style>
 :root{
   --pulse-s:1.1; --pulse-dim-op:.45;   /* latido del stop: tamaño inicial y opacidad final */
-  --dim-op:.3; --hold-dim:.2; --hold-blur:1.5px;   /* atenuado de filas (mute / fuera de solo), y atenuado y difuminado de la pantalla al mantener un step */
-  --bg:#F5F3EF; --ink:#1B1B1B; --line:#C9C4B8; --muted:#6B675F; --acc:#E8532B;
+  --dim-op:.3;   /* atenuado de filas y columnas (mute / fuera de solo) */
+  --hold-veil:.8; --hold-blur:3px;   /* capa en vivo al mantener un step con golpe: cuanto tapa (80%) y cuanto difumina (solo con la opcion Difuminado) */
+  --bg-rgb:245,243,239; --bg:rgb(var(--bg-rgb)); --ink:#1B1B1B; --line:#C9C4B8; --muted:#6B675F; --acc:#E8532B;
   --g-dark:#E7E3DC; --g-light:#EEEBE5; --gap:6px;
   --pl:max(16px,env(safe-area-inset-left)); --pr:max(16px,env(safe-area-inset-right)); --pt:max(14px,env(safe-area-inset-top)); --pb:max(14px,env(safe-area-inset-bottom));
   --hcw:calc((max(100vw,560px) - var(--pl) - var(--pr) - 68px)/18); --hrh:calc((100dvh - var(--pt) - var(--pb) - 48px)/7);
@@ -86,11 +87,11 @@ body.fxoff #nMaster{color:#D43A2F}
 #mscr .sl.off{opacity:.4}   /* efecto apagado (general o individual): el mismo aspecto */
 /* v27: lengüeta negra (Edición) */
 /* v27: Step: solo negro y mute rojo sin fondo, resto de parlantes atenuados, nombre y parlante mas grandes */
-.row .l .bs.on,.mc .l .bs.on{background:transparent;border-color:transparent;color:var(--ink)}
-.row .l .bs.mu,.mc .l .bs.mu{background:transparent;border-color:transparent;color:#D43A2F}
-.row.dim .bs:not(.mu),.mc.dim .bs:not(.mu){opacity:var(--dim-op)}
+.row .l .bs.on{background:transparent;border-color:transparent;color:var(--ink)}
+.row .l .bs.mu{background:transparent;border-color:transparent;color:#D43A2F}
+.row.dim .bs:not(.mu){opacity:var(--dim-op)}
 .row .l .nm,.mc .l .nm{font-size:17px}
-.row .l .bs svg,.mc .l .bs svg{width:32px;height:32px}
+.row .l .bs svg{width:32px;height:32px}
 
 #vp{grid-row:3 / span 6;grid-column:1;position:relative;overflow:hidden;min-height:0}
 #rows{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;gap:6px;will-change:transform}
@@ -118,11 +119,12 @@ body.fxoff #nMaster{color:#D43A2F}
 :root{--sub-x-dy:.045em;--sub-dy:.2px}   /* la x baja a la base del numero; en em para valer igual en el step (15 px), el boton VEL (20 px) y la ventana (24 px) */
 .step:first-child{margin-left:0}
 .step.g1,.step.g3,.fl.g1,.fl.g3{background-color:var(--g-light)}
-/* step tomado (con golpe): toda la pantalla baja al 20% y se difumina, menos el step flotante y el boton VEL */
-.step,#top>*,.row .l{transition:opacity var(--hold-ms,0ms) linear var(--hold-delay,0ms),filter var(--hold-ms,0ms) linear var(--hold-delay,0ms)}   /* un solo reloj: lo fija el JS desde STEP_HOLD_MS */
-.step.lifted{opacity:0;transition:none}
-body.holding .step:not(.lifted),body.holding #top>*:not(#vel),body.holding .row .l{opacity:var(--hold-dim)}
-body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.holding.blur .row .l{filter:blur(var(--hold-blur))}
+/* step tomado (con golpe): una sola capa en vivo (#veil) a pantalla completa tapa y, con la opcion Difuminado, difumina todo lo que hay debajo.
+   Existe solo mientras se mantiene el step (la crea liftStart y la saca holdOff); el step flotante (.fl, 50) y el boton VEL (45) quedan por encima */
+.step.lifted{opacity:0}
+#veil{position:fixed;inset:0;z-index:40;pointer-events:none;background:rgba(var(--bg-rgb),var(--hold-veil))}
+body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:blur(var(--hold-blur))}
+#vel{z-index:45}
 .fl{position:fixed;z-index:50;pointer-events:none;border-radius:3px;transform-origin:50% 50%;background-color:var(--g-dark)}   /* el step levantado toma su color base (como en una fila sin atenuar) + su velocity; nunca hereda el negro de una fila atenuada */
 #vel .vstack{display:grid}
 #vel .vstack>b{grid-area:1/1}   /* dos numeros apilados: el general y el del step tomado (naranja, escondido hasta que termina la subida) */
@@ -133,16 +135,17 @@ body.holding.blur .step:not(.lifted),body.holding.blur #top>*:not(#vel),body.hol
 .row.dim .step.full[data-sub]{color:var(--bg)}   /* la marca x2 / x4 sobre el negro: color de fondo de la app (la atenuacion de la fila no lo cambia, queda como recorte) */
 .ms{font-size:16px;font-weight:700}
 /* Mixer vertical: una columna por sonido (2 columnas de la grilla cada una, 9 sonidos = las 18 columnas). La barra ocupa todo el alto y lleva adentro, de arriba hacia abajo:
-   nombre, valor (en el medio de la barra), parlante y pan (nombre y pan alineados con las lengüetas y los nombres de parametro de Edicion). El relleno sube desde abajo. */
+   nombre, valor (en el medio de la barra) y pan (nombre y pan alineados con las lengüetas y los nombres de parametro de Edicion). El relleno sube desde abajo.
+   Mute y solo van en la barra entera (sin boton): un toque = mute, mantener = solo. Canal en mute: columna atenuada y nombre en rojo (unico rojo de la pantalla). */
 #mixv{display:grid;grid-template-columns:repeat(9,calc(var(--cw,41.33px)*2 + 4px));column-gap:4px;justify-content:start;grid-row:3 / span 6;grid-column:1;min-height:0;position:relative;z-index:1}
 .mc{position:relative;min-width:0;touch-action:none}
 .mc .vb{position:absolute;inset:0;border-radius:10px;background:linear-gradient(to top,var(--acc,#E8532B) var(--v,0%),#E7E3DC var(--v,0%));pointer-events:none}
 .mc .vn{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink);pointer-events:none}
 .mc .pn{position:absolute;left:0;right:0;bottom:0;height:var(--rh,48px);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink)}
-.mc .l{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;touch-action:none}   /* nombre en la fila de arriba (como las lengüetas de Edicion), parlante encima del pan; solo los botones reciben toques */
-.mc .l .ms{margin-top:auto;margin-bottom:var(--rh,48px)}
+.mc .l{position:absolute;inset:0;display:flex;flex-direction:column;pointer-events:none;touch-action:none}   /* nombre en la fila de arriba (como las lengüetas de Edicion); solo el boton recibe toques */
 .mc .l .btn{flex:none;width:100%;height:var(--rh,48px);padding:0;border-color:transparent;background:transparent;touch-action:none;pointer-events:auto}
 .mc .l .btn:active{background:rgba(27,27,27,.08)}
+.mc.mu .nm{color:#D43A2F;opacity:1;font-weight:700}   /* canal en mute: solo el nombre en rojo, y no baja con el atenuado de la columna */
 .item{height:56px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:16px;font-weight:600;width:100%}
 .item i{font-style:normal;color:var(--acc)}
 .item:active{background:rgba(27,27,27,.08)}
@@ -901,7 +904,7 @@ function paintNav(){
 }
 function setScreen(sc){
   if(state.screen===sc) return;
-  closeWindow(); if(drag){ drag=null; } cancelSlide(); g=null; scSettle();
+  closeWindow(); if(drag){ drag=null; } cancelSlide(); if(g){ holdOff(); g=null; } scSettle();
   state.screen=sc; paintNav();
 }
 function start(){
@@ -944,9 +947,9 @@ function bindRep(btn,fn){
   ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ btn.addEventListener(ev,stopRepeat); });
 }
 function fmtPan(v){ return v===0?'C':(v<0?'L'+(-v):'R'+v); }
-/* Mixer vertical: una columna por sonido. Deslizar en vertical sobre la barra mueve el volumen (la barra entera = 100; arriba sube, abajo baja);
-   un toque sobre el pan abre su ventana; doble toque sobre la barra vuelve al volumen inicial. El deslizamiento horizontal sobre la barra queda libre
-   para pasar entre canales mas adelante. Nombre y parlante (zona .l) usan el mismo codigo que en Steps: tocar, mantener y deslizar sobre los parlantes encadena mute / solo. */
+/* Mixer vertical: una columna por sonido. Sobre la barra entera: deslizar en vertical mueve el volumen (la barra entera = 100; arriba sube, abajo baja),
+   un toque = mute, mantener HOLD_MS = solo (como en Steps), y un toque sobre el pan abre su ventana. El deslizamiento horizontal queda libre
+   (mas adelante: encadenar mute / solo). El nombre (zona .l) usa el mismo codigo que en Steps: tocar suena, mantener abre Edicion, deslizar en vertical mueve el volumen. */
 var VOL_SNAP=5;   /* el volumen del Mixer se mueve de a 5 */
 function volFromDrag(base,dy,h){ return Math.min(100,Math.max(0,Math.round((base+dy/h*100)/VOL_SNAP)*VOL_SNAP)); }
 function buildMixV(){
@@ -954,34 +957,35 @@ function buildMixV(){
   for(var t=0;t<NT;t++){
     var c=document.createElement('div'); c.className='mc'; c.dataset.t=t;
     c.innerHTML='<div class="vb"></div><div class="vn"></div><div class="pn" aria-label="Pan"></div>'+
-      '<div class="l"><button class="btn nm" data-a="name" aria-label="Probar sonido '+NAMES[t]+'">'+NAMES[t]+'</button>'+
-      '<button class="btn ms bs" data-a="ms" aria-label="Mute y solo de '+NAMES[t]+'">'+ICON_SPK+'</button></div>';
+      '<div class="l"><button class="btn nm" data-a="name" aria-label="Probar sonido '+NAMES[t]+'">'+NAMES[t]+'</button></div>';
     mixvEl.appendChild(c); colEls[t]=c; vnEls[t]=c.querySelector('.vn'); pnEls[t]=c.querySelector('.pn'); bindMixBar(c,t);
   }
 }
 function bindMixBar(c,t){
-  var own=null, x0=0, y0=0, base=0, ax=null, lastNum=0, onPan=false, bh=1;
+  var own=null, x0=0, y0=0, base=0, ax=null, onPan=false, long=false, holdT=0, bh=1;
   c.addEventListener('pointerdown',function(e){
     if(own!==null||e.target.closest('.l')) return; e.preventDefault(); own=e.pointerId;
     try{ c.setPointerCapture(e.pointerId); }catch(_){}
-    base=state.vol[t]; x0=e.clientX; y0=e.clientY; ax=null; onPan=!!e.target.closest('.pn'); bh=c.getBoundingClientRect().height||1;
+    base=state.vol[t]; x0=e.clientX; y0=e.clientY; ax=null; long=false; onPan=!!e.target.closest('.pn'); bh=c.getBoundingClientRect().height||1;
+    if(!onPan) holdT=setTimeout(function(){ long=true; soloAdd(t); if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} } },HOLD_MS);   /* mantener = solo; el pan no tiene mantener */
   });
   c.addEventListener('pointermove',function(e){
     if(e.pointerId!==own) return;
     if(ax===null){
       var ddx=e.clientX-x0, ddy=e.clientY-y0;
       if(Math.hypot(ddx,ddy)<AXIS_PX) return;
-      ax=Math.abs(ddy)>=Math.abs(ddx)?'v':'h'; y0=e.clientY;   /* el eje se fija una vez; el volumen cuenta desde ahi */
+      ax=Math.abs(ddy)>=Math.abs(ddx)?'v':'h'; y0=e.clientY; clearTimeout(holdT);   /* el eje se fija una vez (el volumen cuenta desde ahi) y ya no es un toque ni un mantener */
     }
-    if(ax!=='v') return;
+    if(ax!=='v'||long) return;
     var v=volFromDrag(base,y0-e.clientY,bh);
     if(v!==state.vol[t]){ state.vol[t]=v; applyMix(t); paintVals(t); }
   });
   function rel(e){
     if(e.pointerId!==own) return;
-    if(e.type==='pointerup'&&ax===null){
-      if(onPan){ lastNum=0; initAudio(); openPan(t); }
-      else { var nw=Date.now(); if(nw-lastNum<DBL_MS){ lastNum=0; state.vol[t]=VOL0; applyMix(t); paintVals(t); } else lastNum=nw; }
+    clearTimeout(holdT);
+    if(e.type==='pointerup'&&ax===null&&!long){
+      if(onPan){ initAudio(); openPan(t); }
+      else { initAudio(); speakerTap(t); }
     }
     own=null;
   }
@@ -1020,20 +1024,23 @@ function paintStep(t,i){
 }
 /* una pantalla se pinta solo mientras se ve; lo que cambia mientras esta oculta la deja marcada (stale) y se repinta una sola vez al entrar */
 var stale={step:true,mixer:true,master:false};
-function spkPut(u,t){   /* parlante y atenuado: la fila (Steps) y la columna (Mixer) se pintan igual */
+function spkPut(u,t){   /* Steps: parlante (solo / mute) y atenuado de la fila */
   var m=state.mute[t], so=state.solo[t], ic=m?'m':'n', bs=u.querySelector('.bs');
   bs.classList.toggle('on',so); bs.classList.toggle('mu',m);
   if(bs.dataset.ic!==ic){ bs.dataset.ic=ic; bs.innerHTML=m?ICON_SPKM:ICON_SPK; }
   u.classList.toggle('dim',!audible(t));
 }
+function muPut(c,t){   /* Mixer: sin parlante; la columna se atenua y, si esta en mute, el nombre va en rojo */
+  c.classList.toggle('mu',state.mute[t]); c.classList.toggle('dim',!audible(t));
+}
 function valsPut(t){ var c=colEls[t]; c.style.setProperty('--v',state.vol[t]+'%'); vnEls[t].textContent=state.vol[t]; pnEls[t].textContent=fmtPan(state.pan[t]); }
 function paintSpk(t){   /* mute / solo de un sonido: se pinta en la pantalla que se ve y la otra queda pendiente */
   if(state.screen==='step') spkPut(rowEls[t],t); else stale.step=true;
-  if(state.screen==='mixer') spkPut(colEls[t],t); else stale.mixer=true;
+  if(state.screen==='mixer') muPut(colEls[t],t); else stale.mixer=true;
 }
 function paintVals(t){ if(state.screen==='mixer') valsPut(t); else stale.mixer=true; }   /* volumen y pan viven solo en el Mixer */
 function repaintStep(){ for(var t=0;t<NT;t++){ for(var i=0;i<N;i++) paintStep(t,i); spkPut(rowEls[t],t); } paintHead(); resetBarPulse(); paintBarBtns(); }
-function repaintMixer(){ for(var t=0;t<NT;t++){ spkPut(colEls[t],t); valsPut(t); } }
+function repaintMixer(){ for(var t=0;t<NT;t++){ muPut(colEls[t],t); valsPut(t); } }
 function repaintMaster(){ mPaints.forEach(function(f){ f(); }); }
 var REPAINT={step:repaintStep,mixer:repaintMixer,master:repaintMaster};
 function paintEnter(){ var sc=state.screen, f=REPAINT[sc]; if(f&&stale[sc]){ stale[sc]=false; f(); } measureSync(); }
@@ -1285,9 +1292,10 @@ function redo(){ if(!histRe.length) return; hist.push(snapState()); if(hist.leng
 
 /* ---------- gestures on the grid ---------- */
 var g=null;
-/* step tomado: se levanta una copia flotante (fuera de la grilla, no se recorta en los bordes) y el resto de los steps se atenua */
+/* step tomado: se levanta una copia flotante (fuera de la grilla, no se recorta en los bordes) y una capa en vivo atenua (y difumina) el resto de la pantalla */
 /* Mantener un step con golpe: UN solo reloj. Al apoyar el dedo se arma todo junto: la copia flotante, el atenuado y el difuminado
    esperan EARLY_MS y despues suben durante RISE_MS (= STEP_HOLD_MS - EARLY_MS), asi que terminan exactamente a los STEP_HOLD_MS.
+   El atenuado y el difuminado son UNA sola capa (#veil) que nace aca y se saca al soltar: fuera de este gesto no existe.
    El VEL tambien se arma al apoyar el dedo y cambia en ese mismo reloj. No hay temporizadores ni codigo aparte que se puedan desfasar. */
 var HOLD_SCALE=1.2, EARLY_MS=100, BACK_MS=120, RISE_MS=STEP_HOLD_MS-EARLY_MS;
 function liftStart(){
@@ -1296,7 +1304,8 @@ function liftStart(){
   f.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;background-image:'+s.style.backgroundImage;
   setSubMark(f,state.sub[g.t][gi(g.i)]);   /* la copia nace con la marca x2 / x4 del step */
   b.appendChild(f); g.fl=f; s.classList.add('lifted');
-  b.style.setProperty('--hold-delay',EARLY_MS+'ms'); b.style.setProperty('--hold-ms',RISE_MS+'ms'); b.classList.add('holding');
+  var vl=document.createElement('div'); vl.id='veil'; b.appendChild(vl); g.vl=vl;
+  vl.animate([{opacity:0},{opacity:1}],{delay:EARLY_MS,duration:RISE_MS,fill:'both'});
   armStepVel(state.pat[g.t][gi(g.i)]);
   var me=g; f.animate([{transform:'scale(1)'},{transform:'scale('+HOLD_SCALE+')'}],{delay:EARLY_MS,duration:RISE_MS,fill:'both'}).onfinish=function(){ if(g===me) holdOn(); };
 }
@@ -1304,16 +1313,16 @@ function holdOn(){
   g.armed=true; g.before=snapState(); g.ax=g.lx; g.ay=g.ly; g.fx=g.lx; g.fy=g.ly; g.dr=0; g.axis=null; g.base=state.pat[g.t][gi(g.i)]; g.baseSub=SUBS.indexOf(state.sub[g.t][gi(g.i)]);
   if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(_){} }
 }
-/* cancelar o soltar: la copia, el atenuado y el difuminado vuelven juntos, con el mismo tiempo, desde donde estaban */
+/* cancelar o soltar: la copia y la capa vuelven juntas, con el mismo tiempo, desde donde estaban; al terminar la capa se saca */
 function holdOff(){
   hideStepVel();
-  var f=g.fl; if(!f) return; g.fl=null;
-  var b=document.body, st=stepEls[g.t][g.i], sc=new DOMMatrix(getComputedStyle(f).transform).a, back=Math.max(40,BACK_MS*(sc-1)/(HOLD_SCALE-1)), old=f.getAnimations();
-  function done(){ if(f.parentNode) f.parentNode.removeChild(f); st.classList.remove('lifted'); }
-  b.style.setProperty('--hold-delay','0ms'); b.style.setProperty('--hold-ms',back+'ms'); b.classList.remove('holding');
-  if(sc<=1.001){ old.forEach(function(o){ o.cancel(); }); done(); return; }
+  var f=g.fl, vl=g.vl; if(!f) return; g.fl=null; g.vl=null;
+  var st=stepEls[g.t][g.i], sc=new DOMMatrix(getComputedStyle(f).transform).a, back=Math.max(40,BACK_MS*(sc-1)/(HOLD_SCALE-1)), old=f.getAnimations(), op=getComputedStyle(vl).opacity, oldL=vl.getAnimations();
+  function done(){ if(f.parentNode) f.parentNode.removeChild(f); if(vl.parentNode) vl.parentNode.removeChild(vl); st.classList.remove('lifted'); }
+  if(sc<=1.001){ old.forEach(function(o){ o.cancel(); }); oldL.forEach(function(o){ o.cancel(); }); done(); return; }
   var a=f.animate([{transform:'scale('+sc+')'},{transform:'scale(1)'}],{duration:back,fill:'forwards'});
-  old.forEach(function(o){ o.cancel(); });
+  vl.animate([{opacity:op},{opacity:0}],{duration:back,fill:'forwards'});
+  old.forEach(function(o){ o.cancel(); }); oldL.forEach(function(o){ o.cancel(); });
   a.onfinish=a.oncancel=done;
 }
 function stepAtX(x){
@@ -1363,7 +1372,7 @@ function endGesture(e){
 }
 rowsEl.addEventListener('pointerdown',function(e){
   var s=e.target.closest('.step'); if(!s) return;
-  if(g&&Date.now()-g.t0>10000) g=null;
+  if(g&&Date.now()-g.t0>10000){ holdOff(); g=null; }   /* gesto perdido: se suelta de verdad (copia y capa fuera) antes de empezar otro */
   if(scFl){ scStop(); return; }
   if(g||slideAnims.length||state.screen!=='step') return;      /* otro dedo o animacion: se ignora */
   initAudio();
@@ -1447,6 +1456,7 @@ document.addEventListener('selectionchange',function(){ var sl=getSelection(); i
 
 /* ---------- buttons ---------- */
 function toggleMute(t){ state.mute[t]=!state.mute[t]; if(state.mute[t]) state.solo[t]=false; refreshMix(); }
+function speakerTap(t){ if(state.solo[t]){ state.solo[t]=false; refreshMix(); } else toggleMute(t); }   /* un toque: si estaba en solo lo saca, si no alterna el mute (Steps y Mixer) */
 function soloAdd(t){
   if(state.solo[t]){ state.solo[t]=false; } else { state.solo[t]=true; state.mute[t]=false; }
   refreshMix();
@@ -1504,20 +1514,15 @@ function lsEnd(e){
   }
   if(e.type!=='pointerup'||o.noTap) return;
   if(o.a==='name'&&!o.long&&(state.screen==='step'||state.screen==='mixer')){ preview(o.t,100); return; }
-  if(o.a==='ms'&&!o.long){ if(state.solo[o.t]){ state.solo[o.t]=false; refreshMix(); } else toggleMute(o.t); }
+  if(o.a==='ms'&&!o.long) speakerTap(o.t);
 }
 document.addEventListener('pointerup',lsEnd); document.addEventListener('pointercancel',lsEnd);
-/* encadenado de mute / solo: en Steps recorre las filas en vertical; en el Mixer recorre las columnas en horizontal */
-function colAtX(x){
-  var r=mixvEl.getBoundingClientRect(); x=Math.max(r.left+1,Math.min(r.right-1,x));
-  for(var i=0;i<NT;i++){ var c=colEls[i].getBoundingClientRect(); if(x>=c.left&&x<=c.right+4) return i; }
-  return -1;
-}
+/* encadenado de mute / solo: solo en Steps, deslizando en vertical desde un parlante recorre las filas (en el Mixer no hay parlante: mute y solo van en la barra) */
 document.addEventListener('pointermove',function(e){
   if(!ls||e.pointerId!==ls.pid) return;
-  var cols=state.screen==='mixer';                      /* Mixer: columnas; Steps: filas */
-  var dy=e.clientY-ls.y0, dc=cols?e.clientX-ls.x0:dy;   /* dy = eje vertical (volumen en el Mixer, scroll en Steps); dc = eje del encadenado */
-  /* Mixer: deslizar en vertical desde el nombre o el parlante mueve el volumen de esa columna (gana el eje dominante tras AXIS_PX) */
+  var cols=state.screen==='mixer';                      /* Mixer: el nombre se mueve en horizontal (cancela el mantener); Steps: en vertical */
+  var dy=e.clientY-ls.y0, dc=cols?e.clientX-ls.x0:dy;   /* dy = eje vertical (volumen en el Mixer, scroll en Steps); dc = el otro eje */
+  /* Mixer: deslizar en vertical desde el nombre mueve el volumen de esa columna (gana el eje dominante tras AXIS_PX) */
   if(!ls.moved&&cols&&ls.zone&&ls.a&&Math.abs(dy)>AXIS_PX&&Math.abs(dy)>Math.abs(dc)){
     ls.moved=true; ls.noTap=true; ls.h=true; ls.hb=state.vol[ls.t]; ls.hy=e.clientY; clearTimeout(ls.timer);
   }
@@ -1530,12 +1535,12 @@ document.addEventListener('pointermove',function(e){
     ls.moved=true; clearTimeout(ls.timer);
     if(ls.zone&&ls.a==='ms'&&!ls.noTap){
       ls.chain=true; ls.last=ls.t; ls.orig={}; ls.orig[ls.t]=[state.mute[ls.t],state.solo[ls.t]];
-      if(!ls.long){ if(state.solo[ls.t]){ state.solo[ls.t]=false; refreshMix(); } else toggleMute(ls.t); }
+      if(!ls.long) speakerTap(ls.t);
       ls.tgt=ls.long?!!state.solo[ls.t]:!!state.mute[ls.t]; ls.st=[state.mute[ls.t],state.solo[ls.t]];
     }
   }
   if(ls.chain){
-    var rt=cols?colAtX(e.clientX):rowAtY(e.clientY);
+    var rt=rowAtY(e.clientY);
     if(rt>=0&&rt!==ls.last){
       var lo=Math.min(ls.t,rt), hi=Math.max(ls.t,rt);
       Object.keys(ls.orig).forEach(function(q){ q=+q; if(q<lo||q>hi){ state.mute[q]=ls.orig[q][0]; state.solo[q]=ls.orig[q][1]; delete ls.orig[q]; } });
@@ -1635,7 +1640,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261230_01';
+var HOME_VER='v.20261230_02';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
