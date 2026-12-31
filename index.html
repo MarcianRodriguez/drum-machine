@@ -14,9 +14,9 @@
 :root{
   --pulse-s:1.1; --pulse-dim-op:.45;   /* latido del stop: tamaño inicial y opacidad final */
   --dim-op:.3;   /* atenuado de filas y columnas (mute / fuera de solo) */
-  --bar-bg:#E7E3DC; --mix-fill:#F0A98F; --mix-dim-txt:.55;   /* Mixer animado: gris del fondo de una barra, relleno del medidor (naranja atenuado) y opacidad de numeros/pan de un canal apagado */
+  --mix-line:3px; --bar-bg:#E7E3DC; --mix-fill:#F0A98F; --mix-dim-txt:.55;   /* Mixer animado: gris del fondo de una barra, relleno del medidor (naranja atenuado) y opacidad de numeros/pan de un canal apagado */
   --z-veil:4; --z-vel:5; --z-fl:6;   /* capas del step tomado, de abajo hacia arriba: capa en vivo, boton VEL, step flotante; siempre por debajo de las ventanas (10) y del cartel de pantalla vertical (20) */
-  --hold-veil:.8; --hold-blur:3px;   /* capa en vivo al mantener un step con golpe: cuanto tapa (80%) y cuanto difumina (solo con la opcion Difuminado) */
+  --hold-veil:.8; --hold-blur:3px;   /* capa en vivo al mantener un step con golpe: cuanto tapa (80%) y cuanto difumina (siempre atenuado y difuminado) */
   --bg-rgb:245,243,239; --bg:rgb(var(--bg-rgb)); --ink:#1B1B1B; --line:#C9C4B8; --muted:#6B675F; --acc:#E8532B;
   --g-dark:#E7E3DC; --g-light:#EEEBE5; --gap:6px;
   --pl:max(16px,env(safe-area-inset-left)); --pr:max(16px,env(safe-area-inset-right)); --pt:max(14px,env(safe-area-inset-top)); --pb:max(14px,env(safe-area-inset-bottom));
@@ -122,7 +122,7 @@ body.fxoff #nMaster{color:#D43A2F}
    Existe solo mientras se mantiene el step (la crea liftStart y la saca holdOff); el boton VEL y el step flotante quedan por encima (escala --z-*, por debajo de las ventanas) */
 .step.lifted{opacity:0}
 #veil{position:fixed;inset:0;z-index:var(--z-veil);pointer-events:none;background:rgba(var(--bg-rgb),var(--hold-veil))}
-body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:blur(var(--hold-blur))}
+#veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:blur(var(--hold-blur))}
 #vel{z-index:var(--z-vel)}
 .fl{position:fixed;z-index:var(--z-fl);pointer-events:none;border-radius:3px;transform-origin:50% 50%;background-color:var(--g-dark)}   /* el step levantado toma su color base (como en una fila sin atenuar) + su velocity; nunca hereda el negro de una fila atenuada */
 #vel .vstack{display:grid}
@@ -145,6 +145,9 @@ body.blur #veil{-webkit-backdrop-filter:blur(var(--hold-blur));backdrop-filter:b
 body.mixan .mc .vb{background:var(--bar-bg)}
 body.mixan .mc .mf{display:block;position:absolute;inset:0;border-radius:10px;overflow:hidden;isolation:isolate;pointer-events:none}
 .mf i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--mix-fill)}
+/* linea de volumen: ocupa todo el ancho y su posicion marca el volumen (--lv, 0..1); su caja se mueve entre 0 y (alto - --mix-line), asi queda siempre dentro de la barra */
+.mf b{position:absolute;left:0;right:0;bottom:calc((100% - var(--mix-line))*var(--lv,0));height:var(--mix-line);background:var(--acc)}
+body.mixan .mc.dim .mf b{background:rgba(27,27,27,.35)}   /* canal apagado: la linea en gris */
 body.mixan .mc.dim .mf i{background:var(--bar-bg)}   /* canal apagado (mute o fuera de solo): su medidor sigue, en el gris de una barra normal */
 body.mixan .mc.dim .vn,body.mixan .mc.dim .pn{opacity:var(--mix-dim-txt)}
 .mc .vn{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:var(--ink);pointer-events:none}
@@ -282,7 +285,7 @@ var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=6
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
   editT:0, diag:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
-  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, blur:true, mixAnim:true,
+  master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, mixAnim:true,
   pat:[]
 };
 state.sub=[];
@@ -961,9 +964,9 @@ var ICON_STEP='<svg width="36" height="36" viewBox="0 0 24 24" fill="none" strok
 var ICON_MIXNAV='<svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v18M16 3v18"/><rect x="5" y="13" width="6" height="4" rx="1" fill="#1B1B1B"/><rect x="13" y="6" width="6" height="4" rx="1" fill="#1B1B1B"/></svg>';
 var ICON_MENU='<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4.2 5H19.8M4.2 12H19.8M4.2 19H19.8"/></svg>';
 var ICON_CHEV='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B1B1B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>';
-var ICON_PLAY='<svg width="38.4" height="38.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 6l10.8 6-10.8 6z" fill="#1B1B1B" stroke="#1B1B1B" stroke-width="3" stroke-linejoin="round"/></svg>';
+var ICON_PLAY='<svg width="38.4" height="38.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 6l10.8 6-10.8 6z" fill="#E8532B" stroke="#E8532B" stroke-width="3" stroke-linejoin="round"/></svg>';
 var ICON_FXW='<svg width="32" height="26" viewBox="4.706 2.765 30.118 24.471" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.94 5C17.94 5 16.3 8 15.45 12L12.54 21C11.5 24 9.69 25 7.19 25"/><path d="M10.34 12.5L19.84 12.5"/><path d="M23.34 12.5L30.11 23"/><path d="M32.34 12.5L21.11 23"/></svg>';
-var ICON_STOP='<svg width="41.14" height="41.14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="#E8532B"/></svg>';
+var ICON_STOP='<svg width="41.14" height="41.14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="#1B1B1B"/></svg>';
 function paintPlay(){
   var b=document.getElementById('play');
   b.innerHTML=state.playing?ICON_STOP:ICON_PLAY;
@@ -991,7 +994,7 @@ function buildMixV(){
   mixvEl.innerHTML=''; colEls=[]; vnEls=[]; pnEls=[]; mfEls=[];
   for(var t=0;t<NT;t++){
     var c=document.createElement('div'); c.className='mc'; c.dataset.t=t;
-    c.innerHTML='<div class="vb"></div><div class="mf"><i></i></div><div class="vn"></div><div class="pn" aria-label="Pan"></div>'+
+    c.innerHTML='<div class="vb"></div><div class="mf"><i></i><b></b></div><div class="vn"></div><div class="pn" aria-label="Pan"></div>'+
       '<div class="l"><button class="btn nm" data-a="name" aria-label="Probar sonido '+NAMES[t]+'">'+NAMES[t]+'</button></div>';
     mixvEl.appendChild(c); colEls[t]=c; vnEls[t]=c.querySelector('.vn'); pnEls[t]=c.querySelector('.pn'); mfEls[t]=c.querySelector('.mf i'); bindMixBar(c,t);
   }
@@ -1068,7 +1071,7 @@ function spkPut(u,t){   /* Steps: parlante (solo / mute) y atenuado de la fila *
 function muPut(c,t){   /* Mixer: sin parlante; la columna se atenua y, si esta en mute, el nombre va en rojo */
   c.classList.toggle('mu',state.mute[t]); c.classList.toggle('dim',!audible(t));
 }
-function valsPut(t){ var c=colEls[t]; c.style.setProperty('--v',state.vol[t]+'%'); vnEls[t].textContent=state.vol[t]; pnEls[t].textContent=fmtPan(state.pan[t]); }
+function valsPut(t){ var c=colEls[t]; c.style.setProperty('--v',state.vol[t]+'%'); c.style.setProperty('--lv',Math.min(1,state.vol[t]/100)); vnEls[t].textContent=state.vol[t]; pnEls[t].textContent=fmtPan(state.pan[t]); }
 function paintSpk(t){   /* mute / solo de un sonido: se pinta en la pantalla que se ve y la otra queda pendiente */
   if(state.screen==='step') spkPut(rowEls[t],t); else stale.step=true;
   if(state.screen==='mixer') muPut(colEls[t],t); else stale.mixer=true;
@@ -1288,10 +1291,6 @@ function openGeneral(){
     function showS(){ sg.innerHTML='<span>Swing</span><span>'+SWING_MODES[state.swingMode].name+'</span>'; }
     sg.addEventListener('click',function(){ state.swingMode=(state.swingMode+1)%SWING_MODES.length; showS(); });
     showS(); c.appendChild(sg);
-    var bl=document.createElement('button'); bl.className='item';
-    function showB(){ bl.innerHTML='<span>Difuminado</span><span>'+(state.blur?'Activado':'Desactivado')+'</span>'; }
-    bl.addEventListener('click',function(){ state.blur=!state.blur; paintLook(); showB(); });
-    showB(); c.appendChild(bl);
     var ab=document.createElement('button'); ab.className='item';
     function showA(){ ab.innerHTML='<span>Mixer animado</span><span>'+(state.mixAnim?'Activado':'Desactivado')+'</span>'; }
     ab.addEventListener('click',function(){ state.mixAnim=!state.mixAnim; paintLook(); measureSync(); showA(); });
@@ -1303,7 +1302,7 @@ function openGeneral(){
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('blur',state.blur); document.body.classList.toggle('mixan',state.mixAnim); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('mixan',state.mixAnim); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1676,7 +1675,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20261230_04';
+var HOME_VER='v.20261231_01';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
