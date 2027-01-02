@@ -267,7 +267,7 @@ var EDGE_ZONE_PX=24, EDGE_SPEED_PX_S=100;   /* step tomado con el eje fijado: si
 var N=16, NS=32;
 var COLS=18, ROWS=6, COL_GAP=4, ROW_GAP=6;   /* grilla: 18 columnas y 6 filas, con su separacion entre columnas y entre filas (igual que el CSS) */
 function colW(w){ return (w-(COLS-1)*COL_GAP)/COLS; }   /* ancho de una columna de la grilla en un ancho total w */
-var ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: borde negro del panel, radio de esquinas y de las curvas de union de la lengueta, paso de la perilla */
+var ED_PAD=4, ED_R=10, ED_SNAP=5, KN_STEP_PX=13;   /* Edicion: borde negro del panel, radio de esquinas y de las curvas de union de la lengueta, paso de la perilla y px que hay que deslizar el dedo para pasar de un paso al siguiente (igual en todas las perillas) */
 var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=68;   /* perilla: tamano, lienzo, centro, radio, angulo de arranque, recorrido (270 grados) y alto del numero */
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
@@ -927,17 +927,17 @@ function buildEdit(){
     n.addEventListener('pointerup',up); n.addEventListener('pointercancel',up);
   })(t);
 }
-/* deslizar en vertical sobre toda la columna mueve su perilla (la columna entera = todo el recorrido de la perilla; arriba sube); el alto se mide una vez al apoyar el dedo */
+/* deslizar en vertical sobre la columna mueve su perilla: cada KN_STEP_PX px son un paso (ED_SNAP); arriba sube, y el dedo puede seguir fuera de la columna */
 function bindEdKnob(col,vals,it,change){
-  var own=null, base=0, y0=0, h=1;
+  var own=null, base=0, y0=0;
   col.addEventListener('pointerdown',function(e){
     if(own!==null) return; e.preventDefault(); own=e.pointerId;
     try{ col.setPointerCapture(e.pointerId); }catch(_){}
-    base=vals[it.key]; y0=e.clientY; h=col.clientHeight||1;
+    base=vals[it.key]; y0=e.clientY;
   });
   col.addEventListener('pointermove',function(e){
     if(e.pointerId!==own) return;
-    var v=Math.round((base+(y0-e.clientY)/h*(it.max-it.min))/ED_SNAP)*ED_SNAP; v=Math.min(it.max,Math.max(it.min,v));
+    var v=Math.round(base/ED_SNAP+(y0-e.clientY)/KN_STEP_PX)*ED_SNAP; v=Math.min(it.max,Math.max(it.min,v));
     if(v!==vals[it.key]){ vals[it.key]=v; change(); }
   });
   function rel(e){ if(e.pointerId===own) own=null; }
@@ -1696,7 +1696,7 @@ function layout(){
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20270101_03';
+var HOME_VER='v.20270101_04';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
