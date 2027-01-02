@@ -68,7 +68,7 @@ body.fxoff #nMaster{color:#D43A2F}
 .edn.sel{color:#fff;opacity:1}
 .eds{position:absolute;left:0;top:0;pointer-events:none}.eds path{fill:var(--edbg)}   /* lengueta + panel: una sola forma negra (el fondo queda; la lengueta sigue al sonido elegido) */
 .edpan{position:absolute;left:0;right:0;bottom:0;padding:var(--edpad);display:flex}
-.edk{flex:1;min-width:0;display:flex;border-radius:var(--edr);background:var(--g-dark)}   /* panel claro continuo: 4 columnas iguales */
+.edk{flex:1;min-width:0;display:flex;border-radius:var(--edr);background:var(--g-dark)}   /* panel claro continuo: columnas iguales (tantas como perillas declara el sonido) */
 .edc{flex:1;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;touch-action:none}
 .edc svg{display:block;pointer-events:none}
 .edc .nmk{position:absolute;left:0;right:0;bottom:calc(-1*var(--edpad));height:var(--rh);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:var(--ink);pointer-events:none}   /* el nombre ocupa la fila de nombres del Mixer: mismo alto de fila y mismo borde inferior de la pantalla */
@@ -264,19 +264,19 @@ var HOLD_MS=400, STEP_HOLD_MS=350, DBL_MS=300, VOL0=90;   /* mantener un boton =
 var SUBS=[1,2,4];   /* subdivision de un step: cantidad de golpes (1, fusas x2, semifusas x4) */
 var SLIDE_PX=35, VEL_DRAG_PX=35, SUB_DRAG_PX=45, REP_START_MS=420, REP_MS=160, AXIS_PX=10;   /* px por paso al deslizar: SLIDE_PX en las ventanas, VEL_DRAG_PX al mantener un step y deslizar en vertical (velocity), SUB_DRAG_PX al mantener y deslizar en horizontal (subdivision: cada nivel recien cuando el dedo recorre los SUB_DRAG_PX completos); flecha apoyada: un paso al apoyar, y si sigue apoyada, a los REP_START_MS empieza a repetir un paso cada REP_MS */
 var EDGE_ZONE_PX=24, EDGE_SPEED_PX_S=100;   /* step tomado con el eje fijado: si el dedo esta quieto a menos de EDGE_ZONE_PX del borde de la pantalla hacia el que se mueve, el desplazamiento sigue creciendo solo a EDGE_SPEED_PX_S (velocity: un nivel cada VEL_DRAG_PX; subdivision: cada SUB_DRAG_PX) */
-var DIM_OP=0.3;   /* atenuado de las filas (mute / fuera de solo): valor fijo, alimenta --dim-op */
 var N=16, NS=32;
-var COL_GAP=4, ROW_GAP=6;   /* separacion de la grilla entre columnas y entre filas (igual que el CSS) */
-var ED_COLS=4, ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: columnas de perillas, borde negro del panel, radio de esquinas y de las curvas de union de la lengueta, paso de la perilla */
+var COLS=18, ROWS=6, COL_GAP=4, ROW_GAP=6;   /* grilla: 18 columnas y 6 filas, con su separacion entre columnas y entre filas (igual que el CSS) */
+function colW(w){ return (w-(COLS-1)*COL_GAP)/COLS; }   /* ancho de una columna de la grilla en un ancho total w */
+var ED_PAD=4, ED_R=10, ED_SNAP=5;   /* Edicion: borde negro del panel, radio de esquinas y de las curvas de union de la lengueta, paso de la perilla */
 var KN_PX=132, KN_VB=120, KN_C=60, KN_R=46, KN_A0=-135, KN_SWEEP=270, KN_NUM_Y=68;   /* perilla: tamano, lienzo, centro, radio, angulo de arranque, recorrido (270 grados) y alto del numero */
 var DIAG_MS=250;   /* el diagnostico refresca sus numeros cada 250 ms */
 var state={
-  editT:0, diag:false, snd:{0:{pitch:50,largo:50,caida:50,golpe:30},1:{a:50,b:50,c:50,d:50}}, bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
+  editT:0, diag:false, snd:[], bpm:120, paintSub:1, hhCut:false, cutHit:true, swing:0, swingMode:0, hum:0, vel:100, bar:0, barSolo:null, screen:'step', playing:false,
   master:{pitch:0,comp:0,crush:0,sat:0,filter:0,rev:10,vol:100}, vol:[], pan:[], mute:[], solo:[], revMode:'send', fxOn:true, fxOff:{}, mixAnim:true,   /* Mixer: pleno o animado (medidor encima de la barra) */
   pat:[]
 };
 state.sub=[];
-for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.sub.push(new Array(NS).fill(1));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);}
+for(var t=0;t<NT;t++){state.pat.push(new Array(NS).fill(0));state.sub.push(new Array(NS).fill(1));state.vol.push(VOL0);state.pan.push(0);state.mute.push(false);state.solo.push(false);state.snd.push(t===0?{pitch:50,largo:50,caida:50,golpe:30,flt:0}:{flt:0});}   /* valores de las perillas de Edicion por sonido; el filtro (flt) arranca en 0 */
 [0,4,8,12].forEach(function(i){state.pat[0][i]=100});
 [4,12].forEach(function(i){state.pat[1][i]=100});
 [0,2,4,6,8,10,12,14].forEach(function(i){state.pat[2][i]=(i%4===0)?100:60});
@@ -495,13 +495,19 @@ function clipTick(){
 }
 /* ---------- saturacion: una sola senal, 100 % procesada (sin mezcla de limpia y saturada, sin sobremuestreo, sin retraso propio). El control (sa, 0..1) llega a la curva de drive dr = 1..SAT_DR_MAX con forma sa^SAT_SHAPE: de 0 a 5 casi no se nota, se oye desde ~30-40 % y crece hacia 100 %. La entrada de la curva es x * SAT_PRE_MIN * dr; la salida se normaliza para que la senal chica mantenga su nivel (pendiente de la curva en 0 = SAT_SLOPE0) y se sube dr^SAT_COMP por volumen percibido (+4 dB al maximo) ---------- */
 var SAT_RANGE=3, SAT_BIAS=0.2, SAT_PRE_MIN=0.1, SAT_DR_MAX=25, SAT_SHAPE=2, SAT_COMP=0.143, SAT_SLOPE0=1-Math.pow(Math.tanh(SAT_BIAS),2);
+/* ---------- filtros pasa bajo / pasa alto: el de Efectos (general) y el de cada sonido (Edicion). El valor va de -100 a +100: negativo cierra los agudos (pasa bajo: el corte baja desde FLT_LP_OPEN hasta el extremo en -100), positivo cierra los graves (pasa alto: el corte sube desde FLT_HP_OPEN hasta el extremo en +100) y 0 es abierto (sin filtro). El recorrido es exponencial: cada paso cambia lo mismo en octavas. Los extremos se declaran en Hz como [pasa bajo en -100, pasa alto en +100] ---------- */
+var FLT_LP_OPEN=20000, FLT_HP_OPEN=20, FLT_Q=0.707;   /* cortes de un filtro abierto (fuera de lo audible) y resonancia plana (sin pico) */
+var FLT_MASTER=[250,4000];   /* extremos del filtro de Efectos */
+var FLT_END=[[250,4000],[250,4000],[250,4000],[250,4000],[250,4000],[250,4000],[250,4000],[250,4000],[250,4000]];   /* extremos del filtro de cada sonido (BD SD HH OH CP TM RS TH CB): por ahora iguales a los de Efectos, se ajustan de a uno */
+function fltLP(v,end){ return v<0?FLT_LP_OPEN*Math.pow(end/FLT_LP_OPEN,-v/100):FLT_LP_OPEN; }
+function fltHP(v,end){ return v>0?FLT_HP_OPEN*Math.pow(end/FLT_HP_OPEN,v/100):FLT_HP_OPEN; }
 function initAudio(){
   if(ctx){ if(ctx.state==='suspended') ctx.resume(); return; }
   if(!AC) return;
   ctx=new AC();
   master=ctx.createGain(); master.gain.value=0.9;
   initLimiter();
-  bus=ctx.createGain(); fHP=filt('highpass',20,0.707); fLP=filt('lowpass',20000,0.707);
+  bus=ctx.createGain(); fHP=filt('highpass',FLT_HP_OPEN,FLT_Q); fLP=filt('lowpass',FLT_LP_OPEN,FLT_Q);
   /* bus -> compresion -> crush -> saturacion -> filtro -> master; cada etapa: camino directo siempre conectado (ganancia 1 en reposo) y camino con proceso conectado solo cuando el efecto suena */
   cmp=ctx.createDynamicsCompressor(); cmp.knee.value=6; cmp.attack.value=0.01; cmp.release.value=0.12;
   cmpMk=ctx.createGain(); cmpWet=ctx.createGain(); cmpDry=ctx.createGain(); cmpWet.gain.value=0;
@@ -513,7 +519,7 @@ function initAudio(){
   satPre=ctx.createGain(); var shp=ctx.createWaveShaper(), cu=new Float32Array(2049);
   for(var ci=0;ci<2049;ci++){ cu[ci]=Math.tanh((ci/1024-1)*SAT_RANGE+SAT_BIAS)-Math.tanh(SAT_BIAS); }
   shp.curve=cu;
-  satPost=ctx.createGain(); satLP=filt('lowpass',14000,0.707); satWet=ctx.createGain(); satWet.gain.value=0;
+  satPost=ctx.createGain(); satLP=filt('lowpass',14000,FLT_Q); satWet=ctx.createGain(); satWet.gain.value=0;
   satShelf.connect(satPre); satPre.connect(shp); shp.connect(satPost); satPost.connect(satLP); satLP.connect(satWet);
   fBy=ctx.createGain(); fWet=ctx.createGain(); fOut=ctx.createGain(); fWet.gain.value=0;
   satSum.connect(fBy); fBy.connect(fOut); fHP.connect(fLP); fLP.connect(fWet);
@@ -539,9 +545,9 @@ function initAudio(){
   for(var t=0;t<NT;t++){
     var g=ctx.createGain(), m=ctx.createGain(), p=ctx.createStereoPanner?ctx.createStereoPanner():null, an=ctx.createAnalyser();
     an.fftSize=MIXM_FFT;
-    g.connect(m); if(p){ m.connect(p); p.connect(bus); } else { m.connect(bus); }   /* volumen (g) -> mute y solo (m) -> pan -> bus; el medidor lee despues del volumen y antes del mute, asi un canal apagado tambien se mide */
-    tr.push({gain:g,mute:m,pan:p,an:an});
-    applyMix(t);
+    g.connect(m); if(p){ m.connect(p); p.connect(bus); } else { m.connect(bus); }   /* filtro (fin) -> volumen (g) -> mute y solo (m) -> pan -> bus; el medidor lee despues del volumen y antes del mute, asi un canal apagado tambien se mide */
+    tr.push({gain:g,mute:m,pan:p,an:an,flt:trackFilter(g)});
+    applyMix(t); applyFilter(t);
   }
   setMaster();
   if(ctx.state==='suspended') ctx.resume();
@@ -552,8 +558,8 @@ function setMaster(){
   fxParam(satStage,satShelf.gain,sa*8,T); fxParam(satStage,satPre.gain,SAT_PRE_MIN*dr,T);   /* primero los parametros y despues la etapa: al conectarse, el proceso ya esta en su valor */
   fxParam(satStage,satPost.gain,Math.pow(dr,SAT_COMP)/(SAT_PRE_MIN*dr*SAT_RANGE*SAT_SLOPE0),T); fxParam(satStage,satLP.frequency,14000-sa*8000,T);
   fxSwitch(satStage,sa>0); fxSwitch(filterStage,fv!==0);
-  fLP.frequency.setTargetAtTime(fv<0?20000*Math.pow(250/20000,-fv/100):20000,T,0.02);
-  fHP.frequency.setTargetAtTime(fv>0?20*Math.pow(4000/20,fv/100):20,T,0.02);
+  fLP.frequency.setTargetAtTime(fltLP(fv,FLT_MASTER[0]),T,0.02);
+  fHP.frequency.setTargetAtTime(fltHP(fv,FLT_MASTER[1]),T,0.02);
   dryG.gain.setTargetAtTime(state.revMode==='send'?1:1-r,T,0.02);
   if(r>0){ revWake(); wet.gain.setTargetAtTime(r*REVK,T,0.02); revUpdate(); }
   else { wet.gain.setTargetAtTime(0,T,0.005); revSleep(); }
@@ -597,6 +603,19 @@ function applyMix(t){
   tr[t].gain.gain.value=volGain(state.vol[t]);
   tr[t].mute.gain.value=audible(t)?1:0;
   if(tr[t].pan) tr[t].pan.pan.value=state.pan[t]/100;
+}
+/* filtro de un sonido: la entrada (fin) va directa al volumen (fby) o pasa por el filtro (pasa alto -> pasa bajo -> fwet); en 0 el filtro queda desconectado, como las etapas de Efectos */
+function trackFilter(out){
+  var fin=ctx.createGain(), fby=ctx.createGain(), fwet=ctx.createGain(), hp=filt('highpass',FLT_HP_OPEN,FLT_Q), lp=filt('lowpass',FLT_LP_OPEN,FLT_Q);
+  fin.connect(fby); fby.connect(out); hp.connect(lp); lp.connect(fwet); fwet.gain.value=0;
+  return {fin:fin,hp:hp,lp:lp,st:fxStage(function(){ fin.connect(hp); fwet.connect(out); },function(){ fin.disconnect(hp); fwet.disconnect(out); },
+    function(w,lag){ fxRamp(fwet.gain,w,lag); fxRamp(fby.gain,1-w,lag); })};
+}
+function applyFilter(t){
+  if(!ctx||!tr[t]) return;
+  var f=tr[t].flt, v=state.snd[t].flt, T=ctx.currentTime;
+  fxParam(f.st,f.lp.frequency,fltLP(v,FLT_END[t][0]),T); fxParam(f.st,f.hp.frequency,fltHP(v,FLT_END[t][1]),T);   /* primero los parametros y despues la etapa, igual que en Efectos */
+  fxSwitch(f.st,v!==0);
 }
 /* diagnostico (General): L = veces que un golpe se programo ya tarde, D = mayor demora en ms, N = fuentes de sonido sonando ahora */
 var dg={late:0,max:0,live:0,t:0,txt:''}, dgEl=null;
@@ -704,7 +723,7 @@ function play(t,time,vel){
   if(!ctx) return;
   if(state.cutHit) chokeHits(t,time);                      /* Golpe = Cortar: cada golpe corta la cola del anterior del mismo sonido */
   if(t===2&&state.hhCut&&audible(2)) chokeHits(3,time);    /* Hi-Hat = Cortar: el cerrado corta al abierto */
-  var k=ctx.createGain(); k.connect(tr[t].gain);
+  var k=ctx.createGain(); k.connect(tr[t].flt.fin);
   hits[t].push({k:k,t0:time,cut:false}); if(hits[t].length>HITS_MAX) hits[t].shift();
   voices[t](time,velGain(vel),k);
 }
@@ -782,7 +801,7 @@ function paintBarBtns(){
     }
   });
 }
-var slideTok=0, slideAnims=[], drag=null, GAP=4;
+var slideTok=0, slideAnims=[], drag=null;
 function cancelSlide(){
   slideTok++; slideAnims.forEach(function(a){ try{ a.cancel(); }catch(_){} }); slideAnims=[];
   var gh=document.querySelectorAll('.steps.ghost'); for(var k=0;k<gh.length;k++) gh[k].remove();
@@ -791,8 +810,8 @@ function cancelSlide(){
 }
 function dragBegin(){
   cancelSlide();
-  var D=document.querySelector('.sw').clientWidth-8, nb=1-state.bar;
-  drag={nb:nb,sign:state.bar===0?1:-1,D:D,P:D+GAP,tx:0,mains:[],ghosts:[]};
+  var D=document.querySelector('.sw').clientWidth-2*COL_GAP, nb=1-state.bar;
+  drag={nb:nb,sign:state.bar===0?1:-1,D:D,P:D+COL_GAP,tx:0,mains:[],ghosts:[]};
   for(var t=0;t<NT;t++){
     var sw=rowEls[t].querySelector('.sw'), ghost=document.createElement('div'); ghost.className='steps ghost';
     for(var i=0;i<N;i++){
@@ -847,12 +866,22 @@ function setBar(n){
   dragBegin(); var d=drag; drag=null; d.tx=0; dragRun(d,true,true);
 }
 /* ---------- pantalla de edicion de sonido ---------- */
-var EDP={0:[['pitch','PITCH'],['largo','LARGO'],['caida','CA\u00cdDA'],['golpe','GOLPE']],1:[['a','TONO'],['b','RUIDO'],['c','LARGO'],['d','FILTRO']]};   /* los sonidos sin parametros dejan sus columnas vacias */
+/* perillas de Edicion: cada sonido declara su lista, en orden de izquierda a derecha, y su largo es la cantidad de columnas del panel (null = columna vacia). Una perilla: clave en state.snd[sonido], rotulo, minimo, maximo y, si el sonido tiene que reaccionar al instante, la funcion que la aplica. El filtro va siempre en el ultimo lugar de su lista */
+function knobDef(key,name,min,max,apply){ return {key:key,name:name,min:min,max:max,apply:apply||null}; }
+var KN_FLT=knobDef('flt','FILTRO',-100,100,applyFilter);
+var KN_ONLY_FLT=[null,null,null,KN_FLT];   /* sonido sin perillas propias todavia: 4 columnas con el filtro en la cuarta */
+var EDP=[[knobDef('pitch','PITCH',0,100),knobDef('largo','LARGO',0,100),knobDef('caida','CA\u00cdDA',0,100),knobDef('golpe','GOLPE',0,100),KN_FLT],   /* BD */
+  KN_ONLY_FLT,KN_ONLY_FLT,KN_ONLY_FLT,KN_ONLY_FLT,KN_ONLY_FLT,KN_ONLY_FLT,KN_ONLY_FLT,KN_ONLY_FLT];   /* SD HH OH CP TM RS TH CB */
 function knobPt(a){ var r=(a-90)*Math.PI/180; return [KN_C+KN_R*Math.cos(r),KN_C+KN_R*Math.sin(r)]; }
-function knobArc(a,b,cls){ var p=knobPt(a), q=knobPt(b); return '<path class="'+cls+'" d="M'+p[0].toFixed(1)+' '+p[1].toFixed(1)+' A'+KN_R+' '+KN_R+' 0 '+((b-a)>180?1:0)+' 1 '+q[0].toFixed(1)+' '+q[1].toFixed(1)+'"/>'; }
-function knobSvg(v){   /* v = null: columna vacia (solo la pista) */
+function knobArc(a,b,cls){ var p=knobPt(a), q=knobPt(b); return '<path class="'+cls+'" d="M'+p[0].toFixed(1)+' '+p[1].toFixed(1)+' A'+KN_R+' '+KN_R+' 0 '+(Math.abs(b-a)>180?1:0)+' '+(b>a?1:0)+' '+q[0].toFixed(1)+' '+q[1].toFixed(1)+'"/>'; }
+/* it = null: columna vacia (solo la pista). El arco de color sale del origen de la perilla (su minimo, o el centro si va de negativo a positivo) hasta el valor; el numero lleva + si es positivo en una perilla con centro */
+function knobSvg(it,v){
   var s='<svg width="'+KN_PX+'" height="'+KN_PX+'" viewBox="0 0 '+KN_VB+' '+KN_VB+'" aria-hidden="true">'+knobArc(KN_A0,KN_A0+KN_SWEEP,'kn-t');
-  if(v!==null){ if(v>0) s+=knobArc(KN_A0,KN_A0+KN_SWEEP*v/100,'kn-v'); s+='<text class="kn-n" x="'+KN_C+'" y="'+KN_NUM_Y+'">'+v+'</text>'; }
+  if(it){
+    var o=it.min<0?0:it.min, a0=KN_A0+KN_SWEEP*(o-it.min)/(it.max-it.min), a1=KN_A0+KN_SWEEP*(v-it.min)/(it.max-it.min);   /* origen de la perilla y angulos del origen y del valor */
+    if(v!==o) s+=knobArc(a0,a1,'kn-v');
+    s+='<text class="kn-n" x="'+KN_C+'" y="'+KN_NUM_Y+'">'+(it.min<0&&v>0?'+':'')+v+'</text>';
+  }
   return s+'</svg>';
 }
 /* lengueta y panel como un solo trazo: la lengueta (tl..tr) baja hasta el panel (que empieza en pt) y se une con curvas de radio ED_R a cada lado; sin lengueta al borde izquierdo ni al derecho cuando coincide con ellos */
@@ -868,16 +897,17 @@ function buildEdit(){
   var p=document.getElementById('edp'); p.innerHTML='';
   var cw=parseFloat(document.getElementById('app').style.getPropertyValue('--cw'))||41.33, w=2*cw+COL_GAP, pc=w+COL_GAP, c=state.editT, H=RH;   /* una lengueta por columna del Mixer (2 columnas de la grilla) */
   var W=p.clientWidth, Ht=p.clientHeight, pt=Math.round(H+ROW_GAP), tl=c*pc, tr=tl+w;
-  var list=EDP[c]||[], vals=state.snd[c]||{};
+  var list=EDP[c], vals=state.snd[c];
   function mk(cls,par){ var d=document.createElement('div'); d.className=cls; (par||p).appendChild(d); return d; }
   var sh=document.createElementNS('http://www.w3.org/2000/svg','svg'); sh.setAttribute('class','eds'); sh.setAttribute('width',W); sh.setAttribute('height',Ht);
   sh.innerHTML='<path d="'+edShape(W,Ht,pt,tl,tr)+'"/>'; p.appendChild(sh);
   var pan=mk('edpan'); pan.style.top=pt+'px'; var kp=mk('edk',pan);
-  for(var i=0;i<ED_COLS;i++) (function(it){
-    var col=mk('edc'+(it?'':' vac'),kp), kn=mk('edkn',col), nm=mk('nmk',col); nm.textContent=it?it[1]:'\u2014';
+  for(var i=0;i<list.length;i++) (function(it){
+    var col=mk('edc'+(it?'':' vac'),kp), kn=mk('edkn',col), nm=mk('nmk',col); nm.textContent=it?it.name:'\u2014';
     if(!it){ kn.innerHTML=knobSvg(null); return; }
-    function paint(){ kn.innerHTML=knobSvg(vals[it[0]]); }
-    bindEdKnob(col,vals,it[0],paint); paint();
+    function paint(){ kn.innerHTML=knobSvg(it,vals[it.key]); }
+    function change(){ paint(); if(it.apply) it.apply(c); }
+    bindEdKnob(col,vals,it,change); paint();
   })(list[i]);
   /* selector: un sonido por columna del Mixer, de izquierda a derecha */
   for(var t=0;t<NT;t++) (function(t){
@@ -897,18 +927,18 @@ function buildEdit(){
     n.addEventListener('pointerup',up); n.addEventListener('pointercancel',up);
   })(t);
 }
-/* deslizar en vertical sobre toda la columna mueve su perilla (la columna entera = 100; arriba sube); el alto se mide una vez al apoyar el dedo */
-function bindEdKnob(col,vals,k,paint){
+/* deslizar en vertical sobre toda la columna mueve su perilla (la columna entera = todo el recorrido de la perilla; arriba sube); el alto se mide una vez al apoyar el dedo */
+function bindEdKnob(col,vals,it,change){
   var own=null, base=0, y0=0, h=1;
   col.addEventListener('pointerdown',function(e){
     if(own!==null) return; e.preventDefault(); own=e.pointerId;
     try{ col.setPointerCapture(e.pointerId); }catch(_){}
-    base=vals[k]; y0=e.clientY; h=col.clientHeight||1;
+    base=vals[it.key]; y0=e.clientY; h=col.clientHeight||1;
   });
   col.addEventListener('pointermove',function(e){
     if(e.pointerId!==own) return;
-    var v=Math.round((base+(y0-e.clientY)/h*100)/ED_SNAP)*ED_SNAP; v=Math.min(100,Math.max(0,v));
-    if(v!==vals[k]){ vals[k]=v; paint(); }
+    var v=Math.round((base+(y0-e.clientY)/h*(it.max-it.min))/ED_SNAP)*ED_SNAP; v=Math.min(it.max,Math.max(it.min,v));
+    if(v!==vals[it.key]){ vals[it.key]=v; change(); }
   });
   function rel(e){ if(e.pointerId===own) own=null; }
   col.addEventListener('pointerup',rel); col.addEventListener('pointercancel',rel);
@@ -1288,7 +1318,7 @@ function openGeneral(){
   });
 }
 /* aspecto: difuminado al mantener un step (se elige en General) y atenuado fijo de las filas */
-function paintLook(){ document.body.classList.toggle('mixan',state.mixAnim); document.body.classList.toggle('diag',state.diag); document.body.style.setProperty('--dim-op',DIM_OP); }
+function paintLook(){ document.body.classList.toggle('mixan',state.mixAnim); document.body.classList.toggle('diag',state.diag); }
 var clip=null;
 function barCopy(){ var o={pat:[],sub:[]}; for(var t=0;t<NT;t++){ o.pat.push(state.pat[t].slice(state.bar*N,state.bar*N+N)); o.sub.push(state.sub[t].slice(state.bar*N,state.bar*N+N)); } return o; }
 function barClear(){ for(var t=0;t<NT;t++) for(var i=0;i<N;i++){ state.pat[t][state.bar*N+i]=0; state.sub[t][state.bar*N+i]=1; } }
@@ -1492,7 +1522,7 @@ function lsNew(pid,y,o){
   for(var k in o) r[k]=o[k];
   return r;
 }
-function scMax(){ return Math.max(0,NT*RH+(NT-1)*6-vp.clientHeight); }
+function scMax(){ return Math.max(0,NT*RH+(NT-1)*ROW_GAP-vp.clientHeight); }
 function scPaint(){ rowsEl.style.transform='translateY('+(-scY)+'px)'; }
 function scStop(){ if(scFl){ cancelAnimationFrame(scFl); scFl=null; } }
 function scSettle(){ scStop(); scY=Math.min(scMax(),Math.max(0,scY)); scPaint(); }
@@ -1520,7 +1550,7 @@ function scRun(v){
 }
 function rowAtY(y){
   var vr=vp.getBoundingClientRect(); y=Math.max(vr.top+1,Math.min(vr.bottom-1,y));
-  for(var i=0;i<NT;i++){ var r=rowEls[i].getBoundingClientRect(); if(y>=r.top&&y<=r.bottom+6) return i; }
+  for(var i=0;i<NT;i++){ var r=rowEls[i].getBoundingClientRect(); if(y>=r.top&&y<=r.bottom+ROW_GAP) return i; }
   return -1;
 }
 function colAtX(x){   /* columna del Mixer bajo el dedo (fuera de los bordes, la primera o la ultima) */
@@ -1605,7 +1635,7 @@ rowsEl.addEventListener('pointerdown',lsDown); mixvEl.addEventListener('pointerd
 document.addEventListener('pointerdown',function(e){
   if(state.screen!=='step'||ls||g||ov) return;
   if(e.target.closest('.step,.l,button,input')) return;
-  var r=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, x0=r.left+2*(cw+4);
+  var r=vp.getBoundingClientRect(), cw=colW(vp.clientWidth), x0=r.left+2*(cw+COL_GAP);
   if(e.clientX<x0||e.clientY<r.top||e.clientY>r.bottom) return;
   e.preventDefault();
   scStop(); scY=Math.min(scMax(),Math.max(0,scY)); scPaint();
@@ -1650,23 +1680,23 @@ document.addEventListener('pointerup',bpEnd); document.addEventListener('pointer
 document.getElementById('nStep').innerHTML=ICON_STEP; document.getElementById('nMix').innerHTML=ICON_MIXNAV; document.getElementById('nMaster').innerHTML=ICON_FXW; document.getElementById('menu').innerHTML=ICON_MENU; document.getElementById('undo').innerHTML=ICON_UNDO; document.getElementById('redo').innerHTML=ICON_UNDO;
 function alignTop(){
   var top=document.getElementById('top').getBoundingClientRect();
-  var vr=vp.getBoundingClientRect(), cw=(vp.clientWidth-68)/18, pc=cw+COL_GAP;
+  var vr=vp.getBoundingClientRect(), cw=colW(vp.clientWidth), pc=cw+COL_GAP;
   function put(id,c){ var e=document.getElementById(id); e.style.left=(vr.left+c*pc-top.left)+'px'; e.style.width=cw+'px'; }
   var C={play:0,nStep:2,nMix:3,nMaster:4,diag:5,tempo:6,sw:7,vel:8,b1:10,b2:11,b3:12,b4:13,undo:15,redo:16,fxp:15,clip:16,menu:17};
   for(var k in C) put(k,C[k]);
   /* "Patrones" ocupa las 4 columnas de los compases (10 a 13) y toma su altura del rotulo de BPM, que vive en todas las pantallas (nunca de un elemento que puede estar oculto) */
   var pl=document.getElementById('plab'), lt=document.querySelector('#tempo .lab').getBoundingClientRect();
-  pl.style.left=(vr.left+C.b1*pc-top.left)+'px'; pl.style.width=(4*cw+3*4)+'px'; pl.style.top=(lt.top-top.top)+'px';
+  pl.style.left=(vr.left+C.b1*pc-top.left)+'px'; pl.style.width=(4*pc-COL_GAP)+'px'; pl.style.top=(lt.top-top.top)+'px';
 }
 function layout(){
   if(!appBuilt) return;
-  var ap=document.getElementById('app'); ap.style.setProperty('--cw',((vp.clientWidth-68)/18)+'px'); ap.style.setProperty('--edpad',ED_PAD+'px'); ap.style.setProperty('--edr',ED_R+'px');
-  RH=(vp.clientHeight-30)/6; ap.style.setProperty('--rh',RH+'px');
+  var ap=document.getElementById('app'); ap.style.setProperty('--cw',colW(vp.clientWidth)+'px'); ap.style.setProperty('--edpad',ED_PAD+'px'); ap.style.setProperty('--edr',ED_R+'px');
+  RH=(vp.clientHeight-(ROWS-1)*ROW_GAP)/ROWS; ap.style.setProperty('--rh',RH+'px');
   var m=scMax(); if(scY>m) scY=m; scPaint(); alignTop(); if(state.screen==='edit') buildEdit();
 }
 
 /* ---- pantalla de inicio: proyectos de ejemplo, sin funciones reales ---- */
-var HOME_VER='v.20270101_02';
+var HOME_VER='v.20270101_03';
 var HOME_ROWS=[['001','Boom Bap',90,'Hoy','4/4'],['009','Techno Base',128,'23/12/26'],['012','Sin T\u00edtulo',120,'21/12/26'],['048','Cumbia Lenta',98,'17/12/26','12/8'],['123','Trap 140',140,'10/12/26'],['124','House',124,'24/11/26','12/8'],['125','Dub Lento',70,'19/11/26'],['126','Funk Seco',108,'02/11/26'],['127','Break R\u00e1pido',160,'15/10/26'],['128','Ambient',85,'30/09/26']];
 var hl=document.getElementById('hl'), hmenu=document.getElementById('hmenu'), hscrim=document.getElementById('hscrim');
 var homePlay=-1, homeSel=-1, hg=null, hmReady=false, appBuilt=false, lastScreen='step';   /* hmReady: el dedo que abrio el menu al soltar no debe tocar una opcion */
